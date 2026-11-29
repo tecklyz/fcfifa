@@ -54,16 +54,36 @@ body{background:var(--night);color:var(--chalk);font-family:var(--f-body);overfl
 /* Touch controls */
 #touch{position:fixed;inset:0;z-index:6;pointer-events:none}
 #joyZone{position:absolute;left:0;bottom:0;width:48%;height:62%;pointer-events:auto}
-#joy{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(238,243,234,.25);
-  background:rgba(9,14,27,.35);left:90px;top:calc(100% - 110px)}
-#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(238,243,234,.55)}
-#pads{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
-  display:grid;grid-template-columns:repeat(2,68px);gap:10px;pointer-events:auto}
-#pads button{width:68px;height:68px;border-radius:50%;font:700 13px var(--f-display);letter-spacing:.08em;text-transform:uppercase;
-  color:var(--chalk);background:rgba(9,14,27,.6);border:2px solid var(--line);touch-action:none}
-#pads button[data-act=shoot]{border-color:var(--hot)}
-#pads button[data-act=pass]{border-color:var(--lamp)}
-#pads button.held{background:rgba(255,224,102,.3)}
+#joy{position:absolute;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:2px solid rgba(238,243,234,.25);
+  background:rgba(9,14,27,.3);left:calc(env(safe-area-inset-left,0px) + 136px);top:calc(100% - 146px)}
+#knob{position:absolute;left:50%;top:50%;width:66px;height:66px;margin:-33px;border-radius:50%;background:rgba(238,243,234,.45);transition:transform .06s linear}
+/* WASD labels around the stick */
+#joy .jk{position:absolute;width:32px;height:32px;display:grid;place-items:center;font:700 19px var(--f-display);color:rgba(238,243,234,.85);
+  background:rgba(9,14,27,.45);border:1px solid rgba(238,243,234,.28);border-radius:4px}
+#joy .jk.on{background:rgba(255,224,102,.45);color:var(--night);border-color:var(--lamp)}
+#joy .jk.w{left:50%;top:-40px;margin-left:-16px} #joy .jk.s{left:50%;bottom:-40px;margin-left:-16px}
+#joy .jk.a{top:50%;left:-40px;margin-top:-16px} #joy .jk.d{top:50%;right:-40px;margin-top:-16px}
+#joy .jt{position:absolute;left:0;right:0;top:-66px;text-align:center;font:600 13px var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:rgba(238,243,234,.6)}
+/* Action buttons: big main action plus an arc of smaller ones, swapped between attack and defence */
+#pads{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:330px;height:310px;pointer-events:none}
+#pads .pb{position:absolute;pointer-events:auto;width:100px;height:100px;border-radius:50%;padding:0;display:grid;place-content:center;gap:3px;text-align:center;
+  color:var(--chalk);background:rgba(9,14,27,.4);border:2px solid rgba(238,243,234,.3);touch-action:none;cursor:pointer;font:inherit}
+#pads .pb b{font:700 17px/1 var(--f-display);letter-spacing:.05em;text-transform:uppercase}
+#pads .pb small{font:600 14px/1 var(--f-body);color:rgba(238,243,234,.72)}
+#pads .pb.big{width:134px;height:134px} #pads .pb.big b{font-size:24px} #pads .pb.big small{font-size:16px}
+#pads .pb.huge{width:152px;height:152px;border-color:rgba(61,220,132,.85)} #pads .pb.huge b{font-size:27px} #pads .pb.huge small{font-size:17px}
+#pads .p0{right:0;bottom:0} #pads .p1{right:162px;bottom:0} #pads .p2{right:152px;bottom:146px} #pads .p3{right:24px;bottom:166px}
+#pads[data-side=att] .def,#pads[data-side=def] .att{display:none}
+#pads .pb[data-act=shoot]{border-color:rgba(255,90,60,.85)}
+#pads .pb.att[data-act=pass]{border-color:rgba(255,224,102,.75)}
+#pads .pb.def.big{border-color:rgba(127,176,217,.9)}
+#pads .pb[data-act=slide]{border-color:rgba(255,138,92,.75)}
+#pads .pb[data-act=skill] b{font-size:15px;letter-spacing:.02em}
+#pads .pb.held{background:rgba(255,224,102,.35)}
+#pads .pb:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+#padTag{position:absolute;right:0;bottom:280px;font:600 13px var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:rgba(238,243,234,.6)}
+@media (max-width:700px),(max-height:560px){ #pads{transform:scale(.8);transform-origin:bottom right} #joy{transform:scale(.82)} }
+@media (max-width:480px),(max-height:420px){ #pads{transform:scale(.66)} #joy{transform:scale(.7)} }
 
 /* Menus */
 .ov{touch-action:pan-y;position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,rgba(7,11,20,.35),rgba(7,11,20,.9));
@@ -191,14 +211,16 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 </div>
 
 <div id="touch" hidden>
-  <div id="joyZone"><div id="joy"><div id="knob"></div></div></div>
-  <div id="pads">
-    <button type="button" data-act="switch">Switch</button>
-    <button type="button" data-act="pass">Pass</button>
-    <button type="button" data-act="sprint">Sprint</button>
-    <button type="button" data-act="shoot">Shoot</button>
-    <button type="button" data-act="skill">Step</button>
-    <button type="button" data-act="slide">Slide</button>
+  <div id="joyZone"><div id="joy"><span class="jt">Move</span><span class="jk w">W</span><span class="jk a">A</span><span class="jk s">S</span><span class="jk d">D</span><div id="knob"></div></div></div>
+  <div id="pads" data-side="att">
+    <span id="padTag">Attack</span>
+    <button type="button" class="pb big p1 att" data-act="shoot" data-k="KeyK"><b>Shoot</b><small>(K)</small></button>
+    <button type="button" class="pb p2 att" data-act="pass" data-k="KeyJ Space"><b>Pass</b><small>(J)</small></button>
+    <button type="button" class="pb p3 att" data-act="skill" data-k="KeyQ"><b>Stepover</b><small>(Q)</small></button>
+    <button type="button" class="pb big p1 def" data-act="pass" data-k="KeyJ Space"><b>Tackle</b><small>(J)</small></button>
+    <button type="button" class="pb p2 def" data-act="slide" data-k="KeyZ"><b>Slide</b><small>(Z)</small></button>
+    <button type="button" class="pb p3 def" data-act="switch" data-k="KeyL"><b>Switch</b><small>(L)</small></button>
+    <button type="button" class="pb huge p0" data-act="sprint" data-k="ShiftLeft ShiftRight"><b>Sprint</b><small>(Shift)</small></button>
   </div>
 </div>
 
@@ -264,7 +286,7 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
       <dt>Fouls</dt><dd>Tackles from behind, or that take the man and not the ball, give away fouls and cards. A foul near goal gives a free kick: drag a line from the ball to bend it round the wall</dd>
       <dt><kbd>L</kbd></dt><dd>Switch to the player nearest the ball</dd>
       <dt><kbd>P</kbd> / <kbd>Esc</kbd></dt><dd>Pause</dd>
-      <dt><kbd>H</kbd></dt><dd>Hide or show the controls reminder during a match</dd>
+      <dt><kbd>H</kbd></dt><dd>Hide or show the on-screen buttons during a match (they always show on touch screens)</dd>
     </dl>
   </div>
 </div>
@@ -1598,12 +1620,27 @@ const HUD_SETS={
   shoot:[['Drag from ball','Aim the shot'],['Drag faster','Hit it harder'],[KB('H'),'Hide controls']],
   dive:[[KB('A'),'Dive left'],[KB('S'),'Stay in the middle'],[KB('D'),'Dive right'],[KB('H'),'Hide controls']]};
 let keysKey='';
+// On-screen stick and buttons: shown in open play, swapped between attack and defence by who has the ball
+let padSide='att', knobKey='';
+function padTick(){
+  const want=state.mode==='play'&&(touchOn||keysOn), el=$('#touch');
+  if(el.hidden===want) el.hidden=!want;
+  if(!want) return;
+  const o=ball.owner; if(o){ const side=o.team===net.me?'att':'def'; if(side!==padSide){ padSide=side; $('#pads').dataset.side=side; $('#padTag').textContent=side==='att'?'Attack':'Defend'; } }
+  if(joyId===null){ const sx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0), sy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0), m=Math.hypot(sx,sy)||1, k=sx+','+sy;
+    if(k!==knobKey){ knobKey=k; knob.style.transform=sx||sy?`translate(${sx/m*36}px,${sy/m*36}px)`:''; } }
+}
+const JK={KeyW:'w',ArrowUp:'w',KeyA:'a',ArrowLeft:'a',KeyS:'s',ArrowDown:'s',KeyD:'d',ArrowRight:'d'};
+function padLight(code,on){ if(!/^[A-Za-z]+$/.test(code)) return;
+  document.querySelectorAll(`#pads .pb[data-k~="${code}"]`).forEach(b=>b.classList.toggle('held',on));
+  const j=JK[code]; if(j) document.querySelector('#joy .jk.'+j).classList.toggle('on',on); }
 function keysHudTick(){
   let set=null; const m=state.mode;
-  if(m==='play') set='play';
+  if(m==='play') set=null;
   else if(m==='so'&&state.so) set=state.so.tm===net.me?'shoot':'dive';
   else if(m==='fk'&&state.fk) set=state.fk.tm===net.me?'shoot':state.fk.pen?'dive':null;
   if(!keysOn||touchOn) set=null;
+  padTick();
   if(set===keysKey) return; keysKey=set;
   const el=$('#keysHud'); el.hidden=!set; if(!set) return;
   el.innerHTML=HUD_SETS[set].map(([k,d])=>`<span>${k}</span><span>${d}</span>`).join('');
@@ -2028,7 +2065,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden) pause(tru
 const GAME_KEYS=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyW','KeyA','KeyS','KeyD','KeyJ','KeyK','KeyL','KeyQ','KeyZ']);
 addEventListener('keydown',e=>{
   if(GAME_KEYS.has(e.code)&&state.mode==='play') e.preventDefault();
-  keys[e.code]=true; if(e.repeat) return;
+  keys[e.code]=true; if(e.repeat) return; padLight(e.code,true);
   if(e.code==='KeyP'||e.code==='Escape'){ pause(state.mode==='play'); return; }
   if(e.code==='KeyH'){ keysOn=!keysOn; try{ localStorage.setItem('fcfifa-keys',keysOn?'on':'off'); }catch(_){} return; }
   if(state.mode==='half'&&!net.on&&(e.code==='Enter'||e.code==='Space')){ e.preventDefault(); secondHalf(); return; }
@@ -2040,8 +2077,8 @@ addEventListener('keydown',e=>{
   else if(e.code==='KeyZ') doSlide();
   else if(e.code==='KeyL') manualSwitch();
 });
-addEventListener('keyup',e=>{ keys[e.code]=false; if(e.code==='KeyK') releaseCharge(); });
-addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+addEventListener('keyup',e=>{ keys[e.code]=false; padLight(e.code,false); if(e.code==='KeyK') releaseCharge(); });
+addEventListener('blur',()=>{ for(const k in keys){ keys[k]=false; padLight(k,false); } });
 
 const coarse=matchMedia('(pointer:coarse)').matches;
 let touchOn=false;
@@ -2053,9 +2090,9 @@ zone.addEventListener('pointerdown',e=>{ joyId=e.pointerId; zone.setPointerCaptu
   joyEl.style.left=(e.clientX-r.left)+'px'; joyEl.style.top=(e.clientY-r.top)+'px'; knob.style.transform=''; });
 zone.addEventListener('pointermove',e=>{ if(e.pointerId!==joyId) return; let dx=e.clientX-jx, dy=e.clientY-jy; const m=Math.hypot(dx,dy), R=50; if(m>R){dx*=R/m;dy*=R/m;}
   knob.style.transform=`translate(${dx}px,${dy}px)`; joy.x=dx/R; joy.y=-dy/R; });
-const joyEnd=e=>{ if(e.pointerId!==joyId) return; joyId=null; joy.x=joy.y=0; knob.style.transform=''; };
+const joyEnd=e=>{ if(e.pointerId!==joyId) return; joyId=null; joy.x=joy.y=0; knob.style.transform=''; knobKey=''; };
 zone.addEventListener('pointerup',joyEnd); zone.addEventListener('pointercancel',joyEnd);
-for(const b of document.querySelectorAll('#pads button')){
+for(const b of document.querySelectorAll('#pads .pb')){
   const act=b.dataset.act;
   b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.classList.add('held'); b.setPointerCapture(e.pointerId); sfx.init();
     if(act==='pass') actionPass(); else if(act==='shoot') startCharge(); else if(act==='switch') manualSwitch(); else if(act==='skill') doStepover(); else if(act==='slide') doSlide(); else if(act==='sprint') touchSprint=true; });
