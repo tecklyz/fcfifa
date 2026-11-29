@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>tecklyz 3.0</title>
+<title>FC Fifa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap">
@@ -194,7 +194,7 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 <div class="ov" id="menu">
   <div class="card">
     <div class="kick">Night league · 11 v 11</div>
-    <h1>Floodlight <span>XI</span></h1>
+    <h1>FC <span>Fifa</span></h1>
     <p class="homeNote" id="homeNote" role="status" hidden></p>
     <div class="modes" id="modePick">
       <p class="sub">Full eleven-a-side under the lights. Pick your formation and play.</p>
@@ -405,7 +405,7 @@ for(let i=0;i<7;i++){
 }
 const boardTex=canvasTex(1024,64,(g,w,h)=>{ g.fillStyle='#0b1222'; g.fillRect(0,0,w,h);
   g.font='700 40px "Saira Condensed", Arial Narrow, sans-serif'; g.textBaseline='middle';
-  const items=[['FLOODLIGHT XI','#ffe066'],['NIGHT LEAGUE','#eef3ea'],['ELEVEN-A-SIDE','#7fb0d9'],['UNDER THE LIGHTS','#ff8a5c']]; let x=20;
+  const items=[['FC FIFA','#ffe066'],['NIGHT LEAGUE','#eef3ea'],['ELEVEN-A-SIDE','#7fb0d9'],['UNDER THE LIGHTS','#ff8a5c']]; let x=20;
   for(const [t,c] of items){ g.fillStyle=c; g.fillText(t,x,h/2+2); x+=g.measureText(t).width+60; } });
 boardTex.wrapS=THREE.RepeatWrapping; boardTex.repeat.set(5,1);
 const boardMat=new THREE.MeshBasicMaterial({map:boardTex});
