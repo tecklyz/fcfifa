@@ -128,6 +128,11 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 .sbar{width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .sbar i{display:block;height:100%;width:100%;background:var(--lamp);transform-origin:left center}
 #netTag{color:var(--lamp)}
+#keysHud{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:grid;grid-template-columns:auto auto;gap:4px 10px;align-items:center;
+  padding:8px 11px;border-radius:6px;background:rgba(9,14,27,.32);border:1px solid rgba(238,243,234,.08);font:500 12px var(--f-body);color:rgba(238,243,234,.72)}
+#keysHud span:nth-child(odd){text-align:right;white-space:nowrap}
+#keysHud kbd{color:rgba(238,243,234,.92);background:rgba(238,243,234,.08)}
+@media (max-height:520px){ #keysHud{font-size:11px;gap:2px 8px;padding:6px 8px} }
 .joinRow{display:flex;gap:8px}
 .joinRow input{flex:1;min-width:0;font:700 24px var(--f-display);letter-spacing:.25em;text-transform:uppercase;text-align:center;color:var(--chalk);background:rgba(238,243,234,.06);border:1px solid var(--line);border-radius:6px;padding:10px;user-select:text;-webkit-user-select:text}
 .joinRow input:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
@@ -172,6 +177,7 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 <canvas class="hud" id="radar" width="300" height="194"></canvas>
 <div class="hud" id="power" hidden><em>Power · release in the dashed zone</em><i id="powerFill"></i><s></s></div>
 <div class="hud" id="banner"></div>
+<div class="hud" id="keysHud" aria-hidden="true" hidden></div>
 <canvas id="drawCv"></canvas>
 <div class="hud" id="soPanel" hidden>
   <div class="soRow"><b id="soA0">RMA</b><span class="pd" id="soD0"></span></div>
@@ -258,6 +264,7 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
       <dt>Fouls</dt><dd>Tackles from behind, or that take the man and not the ball, give away fouls and cards. A foul near goal gives a free kick: drag a line from the ball to bend it round the wall</dd>
       <dt><kbd>L</kbd></dt><dd>Switch to the player nearest the ball</dd>
       <dt><kbd>P</kbd> / <kbd>Esc</kbd></dt><dd>Pause</dd>
+      <dt><kbd>H</kbd></dt><dd>Hide or show the controls reminder during a match</dd>
     </dl>
   </div>
 </div>
@@ -1570,7 +1577,7 @@ function render(dt){
   if(state.mode==='menu'){ const t=state.time*.08; camPos.set(Math.sin(t)*55,26,Math.cos(t)*55); camLook.set(0,0,0); }
   camera.position.copy(camPos); camera.lookAt(camLook); camera.updateProjectionMatrix();
   renderer.render(scene,camera);
-  drawRadar();
+  drawRadar(); keysHudTick();
   const min=state.mode==='so'?90:Math.min(90,Math.floor(state.clock/state.matchLen*90)); $('#clock').textContent=state.mode==='so'?'PENS':min+"'";
 }
 const rc=$('#radar').getContext('2d');
@@ -1582,6 +1589,24 @@ function drawRadar(){
   for(const p of all){ if(p.off) continue; rc.fillStyle=teams[p.team].css; rc.beginPath(); rc.arc(X(p.pos.x),Z(p.pos.z),p===ctrl?6:3.8,0,7); rc.fill();
     if(p===ctrl){ rc.strokeStyle='#ffe066'; rc.lineWidth=2.5; rc.stroke(); } }
   rc.fillStyle='#ffe066'; rc.beginPath(); rc.arc(X(ball.pos.x),Z(ball.pos.z),3.5,0,7); rc.fill();
+}
+/* ---------- On-screen controls reminder ---------- */
+let keysOn=true; try{ keysOn=localStorage.getItem('fcfifa-keys')!=='off'; }catch(e){}
+const KB=(...k)=>k.map(x=>`<kbd>${x}</kbd>`).join(' ');
+const HUD_SETS={
+  play:[[KB('W','A','S','D'),'Move'],[KB('Shift'),'Sprint'],[KB('J')+' / '+KB('Space'),'Pass · tackle'],[KB('K')+' hold','Shoot'],[KB('Z'),'Slide tackle'],[KB('Q'),'Stepover'],[KB('L'),'Switch player'],[KB('P'),'Pause'],[KB('H'),'Hide controls']],
+  shoot:[['Drag from ball','Aim the shot'],['Drag faster','Hit it harder'],[KB('H'),'Hide controls']],
+  dive:[[KB('A'),'Dive left'],[KB('S'),'Stay in the middle'],[KB('D'),'Dive right'],[KB('H'),'Hide controls']]};
+let keysKey='';
+function keysHudTick(){
+  let set=null; const m=state.mode;
+  if(m==='play') set='play';
+  else if(m==='so'&&state.so) set=state.so.tm===net.me?'shoot':'dive';
+  else if(m==='fk'&&state.fk) set=state.fk.tm===net.me?'shoot':state.fk.pen?'dive':null;
+  if(!keysOn||touchOn) set=null;
+  if(set===keysKey) return; keysKey=set;
+  const el=$('#keysHud'); el.hidden=!set; if(!set) return;
+  el.innerHTML=HUD_SETS[set].map(([k,d])=>`<span>${k}</span><span>${d}</span>`).join('');
 }
 function updateBoard(){ const t=`${state.score[0]} – ${state.score[1]}`; $('#score').textContent=t; $('#pauseScore').textContent=t;
   for(const ti of [0,1]) $('#rc'+ti).innerHTML='<i></i>'.repeat(teams[ti].players.filter(p=>p.off).length); }
@@ -2005,6 +2030,7 @@ addEventListener('keydown',e=>{
   if(GAME_KEYS.has(e.code)&&state.mode==='play') e.preventDefault();
   keys[e.code]=true; if(e.repeat) return;
   if(e.code==='KeyP'||e.code==='Escape'){ pause(state.mode==='play'); return; }
+  if(e.code==='KeyH'){ keysOn=!keysOn; try{ localStorage.setItem('fcfifa-keys',keysOn?'on':'off'); }catch(_){} return; }
   if(state.mode==='half'&&!net.on&&(e.code==='Enter'||e.code==='Space')){ e.preventDefault(); secondHalf(); return; }
   if(state.mode==='so'||state.mode==='fk'){ if(e.code==='KeyA'||e.code==='ArrowLeft') chooseDive(-1); else if(e.code==='KeyS'||e.code==='ArrowDown'||e.code==='KeyW'||e.code==='ArrowUp') chooseDive(0); else if(e.code==='KeyD'||e.code==='ArrowRight') chooseDive(1); return; }
   if(state.mode==='menu'&&e.code==='Enter'&&(homeMode==='ai'||homeMode==='pens')&&!net.searching&&document.activeElement===document.body){ startMatch(homeMode==='pens'); return; }
