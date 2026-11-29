@@ -128,6 +128,11 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 .sbar{width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .sbar i{display:block;height:100%;width:100%;background:var(--lamp);transform-origin:left center}
 #netTag{color:var(--lamp)}
+.joinRow{display:flex;gap:8px}
+.joinRow input{flex:1;min-width:0;font:700 24px var(--f-display);letter-spacing:.25em;text-transform:uppercase;text-align:center;color:var(--chalk);background:rgba(238,243,234,.06);border:1px solid var(--line);border-radius:6px;padding:10px;user-select:text;-webkit-user-select:text}
+.joinRow input:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.joinRow .ibtn{padding:0 22px;font-size:14px}
+#roomRow .lbl{text-align:center}
 /* Half-time + penalty shootout */
 #soPanel{top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);display:grid;gap:6px;padding:8px 12px;
   background:var(--panel);border:1px solid var(--line);border-radius:6px;font:700 16px var(--f-display);letter-spacing:.06em}
@@ -200,7 +205,7 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
       <p class="sub">Full eleven-a-side under the lights. Pick your formation and play.</p>
       <button class="mode" type="button" data-mode="ai"><b>Play vs AI</b><span>Pick both clubs and take on the computer.</span></button>
       <button class="mode" type="button" data-mode="pens"><b>Penalty shootout</b><span>Skip the match and go straight to spot kicks against the AI. Draw your shots, pick your keeper's dives.</span></button>
-      <button class="mode" type="button" data-mode="pvp"><b>Play vs Player</b><span>Get matched with someone else who has this game open right now. Each of you picks your own club.</span></button>
+      <button class="mode" type="button" data-mode="pvp"><b>Play a friend</b><span>Create a room and send your friend the code, or join their room with a code. Each of you picks your own club.</span></button>
     </div>
     <div id="setup" hidden>
       <button class="back" id="backBtn" type="button">‹ Change mode</button>
@@ -237,6 +242,11 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
           <button type="button" data-v="420" aria-pressed="false">7 min</button>
         </div></div>
       <button class="btn" id="startBtn" type="button">Kick off</button>
+      <div class="row" id="roomRow" hidden>
+        <button class="btn" id="createRoomBtn" type="button">Create room</button>
+        <span class="lbl">or join your friend's room</span>
+        <div class="joinRow"><input id="roomCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="CODE" aria-label="Room code"><button class="ibtn" id="joinRoomBtn" type="button">Join</button></div>
+      </div>
     </div>
     <dl class="keys">
       <dt><kbd>WASD</kbd> / <kbd>↑↓←→</kbd></dt><dd>Move (touch: left thumb stick)</dd>
@@ -254,10 +264,11 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 
 <div class="ov" id="searchOv" hidden>
   <div class="card search">
-    <div class="kick">Play vs Player</div>
+    <div class="kick" id="searchKick">Play a friend</div>
     <div class="big" id="searchCount">10</div>
     <p class="sub" id="searchMsg">Looking for another player…</p>
     <div class="sbar"><i id="searchBar"></i></div>
+    <button class="ibtn" id="copyCode" type="button" hidden>Copy invite link</button>
     <button class="ibtn" id="cancelSearch" type="button">Cancel</button>
   </div>
 </div>
@@ -295,6 +306,7 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 (()=>{
 const FL=50, FW=32, GW=5, GH=2.7, BR=0.24, G=20;
@@ -1597,7 +1609,7 @@ function endMatch(){
   $('#endLine').textContent=net.on?(won<0?'A draw after 90.':won===net.me?`You win${pTxt}! Good game.`:`You lost${pTxt}. Good game.`)
     :pe?`${teams[won].name} win${pTxt}.`:a>b?`${teams[0].name} take it under the lights.`:a<b?`${teams[1].name} win this one. Run it back?`:'Honours even after 90.';
   soShowUI(false); show('#halfOv',false); for(const p of all) p.dive=null;
-  $('#againBtn').textContent=net.on?'Find new opponent':state.pensOnly?'New shootout':'Play again'; $('#menuBtn').textContent=net.on?'Back to home':'Change settings';
+  $('#againBtn').textContent=net.on?'New room':state.pensOnly?'New shootout':'Play again'; $('#menuBtn').textContent=net.on?'Back to home':'Change settings';
   if(net.on&&net.host) netSend(true);
   const tp=state.poss[0]+state.poss[1]||1, pa=Math.round(state.poss[0]/tp*100);
   if(state.pensOnly){ $('#endScore').textContent=pe?`${pe[0]} – ${pe[1]}`:'0 – 0'; $('#endLine').textContent=pe?`${teams[won].name} win the shootout ${pe[0]}–${pe[1]}.`:''; }
@@ -1611,9 +1623,9 @@ function setHomeView(mode){ homeMode=mode;
   show('#modePick',!mode); show('#setup',!!mode);
   if(mode){ $('#homeNote').hidden=true;
     const pvp=mode==='pvp', pens=mode==='pens'; $('#pick').classList.toggle('solo',pvp); show('#diffRow',!pvp); $('#kitNote').style.display=pvp?'none':'';
-    $('#setupSub').textContent=pvp?'Pick your club, then we will find you an opponent. If nobody is found in 10 seconds you go back home.':pens?'Pick both clubs and go straight to penalties. Five kicks each, then sudden death. Difficulty sets how well the AI keeper reads your shot.':'Pick your club and the opponent. You attack left to right.';
+    $('#setupSub').textContent=pvp?'Pick your club, then create a room and send your friend the code, or type their code to join. The match length of whoever creates the room is used.':pens?'Pick both clubs and go straight to penalties. Five kicks each, then sudden death. Difficulty sets how well the AI keeper reads your shot.':'Pick your club and the opponent. You attack left to right.';
     $('#startBtn').textContent=pvp?'Find opponent':pens?'Start shootout':'Kick off';
-    show('#formRowOpp',!pvp&&!pens); show('#formRowMe',!pens); show('#lenRow',!pens); show('#formPrev',!pens); drawFormPrev(); } }
+    show('#formRowOpp',!pvp&&!pens); show('#startBtn',!pvp); show('#roomRow',pvp); show('#formRowMe',!pens); show('#lenRow',!pens); show('#formPrev',!pens); drawFormPrev(); } }
 function toHome(msg){ toMenu(); setHomeView(null); const n=$('#homeNote'); n.textContent=msg||''; n.hidden=!msg; }
 document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click',()=>{ sfx.init(); setHomeView(b.dataset.mode); }));
 $('#backBtn').onclick=()=>setHomeView(null);
@@ -1647,7 +1659,7 @@ function stopSearch(msg){
   if(net.room) net.room.presence({mm:null}).catch(()=>{});
   show('#searchOv',false); toHome(msg);
 }
-$('#cancelSearch').onclick=()=>stopSearch('');
+$('#cancelSearch').onclick=()=>{ if(net.peer||!net.room) stopRoom(''); else stopSearch(''); if(homeMode===null) setHomeView('pvp'); };
 function myPeer(room){ const me=room.peers().find(p=>p.sameTab); return me&&me.peer; }
 function matchTick(){
   if(!net.searching||!net.room) return;
@@ -1700,7 +1712,7 @@ function startGuest(){
 function netAbort(msg){
   const g=net.game; net.game=null;
   try{ net.unsubGame&&net.unsubGame(); }catch(e){} net.unsubGame=null;
-  if(g) g.leave().catch(()=>{});
+  if(g) g.leave().catch(()=>{}); net.peer=null;
   if(net.room) net.room.presence({mm:null}).catch(()=>{});
   net.on=false; net.host=false; net.me=0; human[1]=false; net.partner=null;
   for(const p of all) p.net=null; ball.net=null;
@@ -1710,6 +1722,87 @@ function netAbort(msg){
   state.charge=-1; $('#power').hidden=true;
   toHome(msg);
 }
+
+/* ---------- Online: room codes (peer-to-peer, no backend) ---------- */
+// The PeerJS public broker only introduces the two browsers; after that the match runs over a direct WebRTC data channel.
+const PEER_PREFIX='fcfifa-room-';
+function newCode(){ const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<5;i++) s+=A[(Math.random()*A.length)|0]; return s; }
+const cleanCode=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+// Wraps a data connection in the same presence/peers/onPeers/leave shape the match sync already uses
+function makeLink(conn,peer){
+  const L={partnerPres:null,cbs:[],closed:false,onHello:null,
+    presence(obj){ if(conn.open) try{ conn.send(obj); }catch(e){} return Promise.resolve(); },
+    peers(){ return L.partnerPres?[{peer:'partner',sameTab:false,presence:L.partnerPres}]:[]; },
+    onPeers(cb){ L.cbs.push(cb); return ()=>{ L.cbs=L.cbs.filter(x=>x!==cb); }; },
+    leave(){ L.closed=true; try{ conn.close(); }catch(e){} try{ peer.destroy(); }catch(e){} return Promise.resolve(); } };
+  conn.on('data',d=>{ if(!d||typeof d!=='object') return; if(d.hello){ if(L.onHello) L.onHello(d.hello); } else L.partnerPres=Object.assign({},L.partnerPres,d); });
+  const gone=()=>{ if(!L.closed){ L.closed=true; L.cbs.forEach(cb=>cb({left:[{peer:'partner'}]})); } };
+  conn.on('close',gone); conn.on('error',gone);
+  return L;
+}
+const helloMsg=()=>({hello:{v:12,club:pickIdx[0],fm:formIdx[0],len:state.matchLen}});
+function showRoomOv(kind,code){
+  $('#searchKick').textContent=kind==='host'?'Your room code':'Joining room'; $('#searchCount').textContent=code;
+  $('#searchMsg').textContent=kind==='host'?'Setting up the room…':'Connecting to your friend…';
+  $('.sbar').hidden=true; show('#copyCode',kind==='host'); $('#copyCode').textContent='Copy invite link'; show('#searchOv',true);
+}
+function stopRoom(msg){
+  net.searching=false; clearTimeout(net.joinTimer);
+  if(net.peer&&!net.on){ try{ net.peer.destroy(); }catch(e){} } net.peer=null;
+  show('#searchOv',false); toHome(msg);
+}
+function createRoom(){
+  if(net.searching||net.on) return;
+  if(!window.Peer){ toHome('Online play could not load. Check your internet connection and reload the page.'); return; }
+  sfx.init(); net.searching=true; const code=newCode(); net.code=code; showRoomOv('host',code);
+  const peer=new Peer(PEER_PREFIX+code.toLowerCase(),{debug:0}); net.peer=peer;
+  peer.on('open',()=>{ if(net.searching) $('#searchMsg').textContent='Send this code to your friend. The match starts as soon as they join.'; });
+  peer.on('error',e=>{ if(!net.searching) return;
+    if(e&&e.type==='unavailable-id'){ try{ peer.destroy(); }catch(_){} net.searching=false; createRoom(); return; }
+    stopRoom('Could not create the room. Check your internet connection and try again.'); });
+  peer.on('connection',conn=>{
+    if(net.on||!net.searching){ try{ conn.close(); }catch(e){} return; }
+    conn.on('open',()=>{ if(net.on) return; const L=makeLink(conn,peer); L.onHello=h=>beginRoomMatch(L,true,h); L.presence(helloMsg()); }); });
+}
+function joinRoom(){
+  if(net.searching||net.on) return;
+  const code=cleanCode($('#roomCode').value);
+  if(code.length<4){ const n=$('#homeNote'); n.textContent='Type the room code your friend sent you.'; n.hidden=false; $('#roomCode').focus(); return; }
+  if(!window.Peer){ toHome('Online play could not load. Check your internet connection and reload the page.'); return; }
+  sfx.init(); net.searching=true; showRoomOv('join',code);
+  const peer=new Peer({debug:0}); net.peer=peer;
+  const fail=m=>{ if(net.searching){ stopRoom(m); setHomeView('pvp'); $('#roomCode').value=code; const n=$('#homeNote'); n.textContent=m; n.hidden=false; } };
+  peer.on('error',e=>fail(e&&e.type==='peer-unavailable'?`No room found with code ${code}. Check the code with your friend and try again.`:'Could not join the room. Check your internet connection and try again.'));
+  peer.on('open',()=>{ if(!net.searching) return;
+    const conn=peer.connect(PEER_PREFIX+code.toLowerCase(),{reliable:true,serialization:'json'});
+    conn.on('open',()=>{ if(net.on) return; const L=makeLink(conn,peer); L.onHello=h=>beginRoomMatch(L,false,h); L.presence(helloMsg()); }); });
+  clearTimeout(net.joinTimer);
+  net.joinTimer=setTimeout(()=>fail('Could not reach that room. Make sure your friend still has it open, then try again.'),15000);
+}
+function beginRoomMatch(L,host,h){
+  if(net.on) return;
+  net.searching=false; clearTimeout(net.joinTimer);
+  const theirs=clamp(Math.floor(+h.club)||0,0,CLUBS.length-1), len=[120,240,420].includes(+h.len)?+h.len:240, theirF=clamp(Math.floor(+h.fm)||0,0,FORMATIONS.length-1);
+  net.host=host; net.me=host?0:1; net.partner='partner'; net.room=null; net.game=L;
+  net.savedPick=[pickIdx[0],pickIdx[1]]; net.savedForm=[formIdx[0],formIdx[1]];
+  const mine=pickIdx[0], myF=formIdx[0];
+  pickIdx[0]=host?mine:theirs; pickIdx[1]=host?theirs:mine;
+  formIdx[0]=host?myF:theirF; formIdx[1]=host?theirF:myF; applyFormation(0); applyFormation(1);
+  if(!host) state.matchLen=len;
+  Object.assign(net,{on:true,evSeq:0,evs:[],remoteSeq:0,remoteIn:{x:0,z:0,sp:false},hb:0,lastHb:-1,lastSt:null,seen:null,bn:null,shotN:0,shot:null,lastRecv:performance.now()});
+  human[1]=true;
+  net.unsubGame=L.onPeers(ch=>{ if(state.mode!=='menu'&&state.mode!=='end'&&ch.left.some(p=>p.peer===net.partner)) netAbort('Your friend left the match.'); });
+  setMatchup(false); show('#searchOv',false);
+  if(host) startMatch(); else startGuest();
+}
+$('#createRoomBtn').onclick=()=>createRoom();
+$('#joinRoomBtn').onclick=()=>joinRoom();
+$('#roomCode').addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Enter') joinRoom(); });
+$('#roomCode').addEventListener('input',e=>{ const v=cleanCode(e.target.value); if(v!==e.target.value) e.target.value=v; });
+$('#copyCode').onclick=()=>{ const url=location.origin+location.pathname+'?room='+net.code, b=$('#copyCode');
+  const done=()=>{ b.textContent='Link copied!'; };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done).catch(()=>{ b.textContent=url; }); else b.textContent=url; };
+{ const qp=cleanCode(new URLSearchParams(location.search).get('room')); if(qp){ setHomeView('pvp'); $('#roomCode').value=qp; } }
 
 /* ---------- Online: match sync ---------- */
 const r2=v=>Math.round(v*100)/100;
@@ -1900,7 +1993,7 @@ buildFormSeg(0); buildFormSeg(1);
 setMatchup();
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ for(const k in numTexCache) delete numTexCache[k]; setMatchup(); }).catch(()=>{});
 $('#startBtn').onclick=()=>{ if(homeMode==='pvp') findMatch(); else startMatch(homeMode==='pens'); };
-$('#againBtn').onclick=()=>{ if(net.on){ netAbort(''); setHomeView('pvp'); findMatch(); } else startMatch(!!state.pensOnly); };
+$('#againBtn').onclick=()=>{ if(net.on){ netAbort(''); setHomeView('pvp'); } else startMatch(!!state.pensOnly); };
 $('#menuBtn').onclick=()=>{ if(net.on) netAbort(''); else { toMenu(); setHomeView(state.pensOnly?'pens':'ai'); } };
 $('#resumeBtn').onclick=()=>pause(false); $('#quitBtn').onclick=()=>toHome(''); $('#pauseBtn').onclick=()=>pause(state.mode==='play');
 $('#muteBtn').onclick=()=>{ sfx.init(); sfx.setMuted(!sfx.muted); $('#muteBtn').textContent=sfx.muted?'Sound off':'Sound on'; };
