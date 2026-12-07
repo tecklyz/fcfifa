@@ -170,6 +170,13 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
 .card.names select option,.card.names select optgroup{color:#111}
 .card.names .btns{display:flex;gap:6px;flex-wrap:wrap}
 #namesPasteBox:not([hidden]){display:grid;gap:8px}
+.quick{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:rgba(255,255,255,.03)}
+.quick[open]{display:grid;gap:10px}
+.quick summary{cursor:pointer;font-weight:600}
+.quick .eg{margin:0;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:rgba(255,255,255,.05);padding:8px 10px;border-radius:6px;opacity:.9}
+.card.names textarea#quickText{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.quick .codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px;font-size:13px;margin-top:8px;max-height:260px;overflow:auto}
+.quick .codes b{display:inline-block;width:3.2em;font-family:ui-monospace,Menlo,Consolas,monospace}
 #musFab{position:fixed;z-index:30;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
 .homeNote{margin:0;padding:10px 12px;border-radius:6px;background:rgba(255,90,60,.12);border:1px solid rgba(255,90,60,.45);font-size:14px;line-height:1.4}
 #setup{display:grid;gap:20px}
@@ -456,6 +463,17 @@ kbd{font:600 11px var(--f-body);background:rgba(238,243,234,.1);border:1px solid
     <p class="sub" style="margin:0">Pick a club and type a name for any shirt number. Leave a box empty to keep just the number. Names are saved in this browser and used by the commentary, the banners and the Controlling label.</p>
     <label style="display:grid;gap:6px"><span class="lbl">Club</span><select id="namesClub"></select></label>
     <div class="nameGrid" id="namesGrid"></div>
+    <details class="quick" id="quickBox">
+      <summary>Quick add: lots of names at once</summary>
+      <p class="sub" style="margin:0">One player per line: team, shirt number, name. The team can be its 3-letter code or its full name. Names already there are replaced.</p>
+      <pre class="eg">POR 7 First Last
+MCI 9 First Last
+Argentina 10 First Last</pre>
+      <textarea id="quickText" rows="8" placeholder="POR 7 First Last" spellcheck="false"></textarea>
+      <button class="ibtn" id="quickAdd" type="button">Add names</button>
+      <p class="sub" id="quickMsg" style="margin:0" aria-live="polite"></p>
+      <details><summary>Team codes</summary><div class="codes" id="quickCodes"></div></details>
+    </details>
     <div class="btns">
       <button class="ibtn" id="namesClear" type="button">Clear this club</button>
       <button class="ibtn" id="namesCopy" type="button">Copy all names</button>
@@ -549,6 +567,17 @@ const sfx={ctx:null,muted:false,crowdG:null,roarT:0,crowdLv:0,chantT:25,
     for(const [b,m,d] of [[8,55,1],[9,55,1],[10,59,.5],[10.5,57,.5],[11,62,2],[13,59,1],[14,57,1],[15,55,2]]){ const t=t0+b*bt, dur=d*bt, g=c.createGain();
       g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.02,t+.06); g.gain.setValueAtTime(.02,t+dur*.8); g.gain.linearRampToValueAtTime(0,t+dur); g.connect(f1);
       for(let k=0;k<8;k++){ const o=c.createOscillator(); o.type='sawtooth'; o.frequency.value=mtof(m+(k%3===0?-12:0))*(1+rand(-.012,.012)); o.connect(g); o.start(t); o.stop(t+dur+.05); } } },
+  siuCrowd(delay=.5){ const c=this.ctx,v=this.cv(); if(!c||v<=0) return; const t=c.currentTime+delay;
+    const out=c.createGain(); out.gain.value=v; out.connect(this.out());
+    const s=c.createBufferSource(); s.buffer=this.noise(.5); const hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=4500; const sg=c.createGain();
+    sg.gain.setValueAtTime(0,t); sg.gain.linearRampToValueAtTime(.05,t+.06); sg.gain.linearRampToValueAtTime(0,t+.2); s.connect(hp).connect(sg).connect(out); s.start(t); s.stop(t+.25);
+    const src=c.createGain(); const f1=c.createBiquadFilter(), f2=c.createBiquadFilter(); f1.type=f2.type='bandpass'; f1.Q.value=5; f2.Q.value=7;
+    const v0=t+.16; f1.frequency.setValueAtTime(280,v0); f1.frequency.linearRampToValueAtTime(320,v0+.6);
+    f2.frequency.setValueAtTime(2250,v0); f2.frequency.setValueAtTime(2250,v0+.12); f2.frequency.exponentialRampToValueAtTime(850,v0+.6);
+    const g=c.createGain(); g.gain.setValueAtTime(0,v0); g.gain.linearRampToValueAtTime(.07,v0+.08); g.gain.setValueAtTime(.07,v0+1.1); g.gain.exponentialRampToValueAtTime(.0005,v0+1.9);
+    const g2=c.createGain(); g2.gain.value=.55; src.connect(f1).connect(g); src.connect(f2).connect(g2).connect(g); g.connect(out);
+    for(let i=0;i<18;i++){ const o=c.createOscillator(); o.type='sawtooth'; const b=rand(110,250); o.frequency.setValueAtTime(b,v0); o.frequency.linearRampToValueAtTime(b*1.12,v0+.35); o.frequency.linearRampToValueAtTime(b*1.08,v0+1.9);
+      o.connect(src); o.start(v0+rand(0,.06)); o.stop(v0+2); } },
   setMuted(m){ this.muted=m; }
 };
 
@@ -1674,13 +1703,14 @@ function goal(scorerTeam){
     const point=!siu&&hero.num===10&&hero.team===net.me&&['MIA','BAR','ARG','PSG'].includes(T.abbr);
     // Brazil's scorer dances (and teammates join in when they arrive)
     const dance=!siu&&!point&&T.abbr==='BRA';
-    hero.celeb={t:0,dx:dx/m,dz:dz/m,siu,point,dance}; hero.slide=0; hero.stun=0; if(siu) state.goalTimer=GOAL_T+.9; }
+    hero.celeb={t:0,dx:dx/m,dz:dz/m,siu,point,dance}; state.siuGoal=siu; hero.slide=0; hero.stun=0; if(siu) state.goalTimer=GOAL_T+.9; }
   state.goalT0=state.goalTimer;
   const who=k&&k.team===scorerTeam?`${tagOf(k)} · ${T.name}`:`Own goal · ${T.name}`;
   banner('Goal',who,scorerTeam===0?'h':'a',3);
   sfx.whistle(1); sfx.roar(); updateBoard();
+  const siuY=!!state.siuGoal; state.siuGoal=false; if(siuY) sfx.siuCrowd(.5);
   const own=!(k&&k.team===scorerTeam), ki=own?-1:all.indexOf(k); state.gls=state.gls||{}; if(ki>=0) state.gls[ki]=(state.gls[ki]||0)+1;
-  commEv('goal',{p:ki,t:scorerTeam,own,g:ki>=0?state.gls[ki]:0,kind:state.goalKind||(k&&k.header>0?'header':'open')}); state.goalKind=null;
+  commEv('goal',{p:ki,t:scorerTeam,own,siu:siuY?1:0,g:ki>=0?state.gls[ki]:0,kind:state.goalKind||(k&&k.header>0?'header':'open')}); state.goalKind=null;
 }
 
 /* ---------- Fouls, cards and free kicks ---------- */
@@ -3174,7 +3204,7 @@ function compIntro(A,B,stad){
       return s; } }catch(e){}
   return pk([`Good evening and welcome to ${stad}, where ${A} take on ${B}.`,`Welcome to ${stad}. It's ${A} against ${B}, and the atmosphere is building.`,`${A} versus ${B} here at ${stad}. Let's get going.`]); }
 
-const comm={mode:'voice',vol:.9,q:[],cur:null,curT:0,voices:[null,null],chatT:8,late:false,log:[],n:0,seen:0,unlocked:false,subT:0,
+const comm={cutAt:-1e9,wait:0,utt:null,gapT:0,mode:'voice',vol:.9,q:[],cur:null,curT:0,voices:[null,null],chatT:8,late:false,log:[],n:0,seen:0,unlocked:false,subT:0,
   load(){ try{ const s=JSON.parse(localStorage.getItem('fcfifa-comm')||'{}'); if(['off','voice','subs'].includes(s.mode)) this.mode=s.mode; if(s.vol>=0&&s.vol<=1) this.vol=s.vol; }catch(e){} },
   save(){ try{ localStorage.setItem('fcfifa-comm',JSON.stringify({mode:this.mode,vol:this.vol})); }catch(e){} },
   tts(){ return this.mode==='voice'&&'speechSynthesis' in window; },
@@ -3184,42 +3214,108 @@ const comm={mode:'voice',vol:.9,q:[],cur:null,curT:0,voices:[null,null],chatT:8,
     const b=by(/Google US English|Samantha|Aaron|Guy|Alex|en-US|en-AU|en-IE/i,a)||vs.find(v=>v!==a)||a;
     this.voices=[a,b]; },
   unlock(){ if(this.unlocked||!('speechSynthesis' in window)) return; this.unlocked=true; try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }catch(e){} },
-  stop(){ this.q.length=0; this.cur=null; try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){} this.hideSub(); },
-  reset(){ this.stop(); this.log=[]; this.n=0; this.chatT=8; this.late=false; },
+  stop(){ this.q.length=0; this.cur=null; clearTimeout(this.wait); this.wait=0; this.hush(); this.hideSub(); },
+  reset(){ this.stop(); this.log=[]; this.n=0; this.chatT=.5; this.late=false; },
   // pri: 1 chatter, 2 normal, 2.5 outcomes, 3 big moments. ex: 0 calm, 1 lively, 2 shouting
   say(text,o={}){ if(this.mode==='off'||!text) return; const it={text,who:o.who||0,pri:o.pri||2,ex:o.ex||0,gap:o.gap||0,at:performance.now()};
     if(this.cur&&it.pri>this.cur.pri&&it.who===0){ this.q=this.q.filter(x=>x.pri>=it.pri); this.cut(); }
-    else if(this.cur||this.q.length){ if(it.pri<=1) return; if(this.q.length>=3) this.q.shift(); }
-    this.q.push(it); if(!this.cur) this.next(); },
-  cut(){ this.cur=null; try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){} },
-  next(){ let it=this.q.shift(); const now=performance.now(); while(it&&it.pri<3&&now-it.at>6000) it=this.q.shift(); if(!it){ this.cur=null; return; } this.cur=it;
+    else if(this.cur||this.q.length||this.wait){ if(it.pri<=1) return; if(this.q.length>=5) this.q.shift(); }
+    if(o.rate) it.rate=o.rate; if(o.pitch) it.pitch=o.pitch;
+    this.q.push(it); if(!this.cur&&!this.wait) this.next(); },
+  cut(){ this.cur=null; this.hush(); },
+  hush(){ try{ if('speechSynthesis' in window&&(speechSynthesis.speaking||speechSynthesis.pending)){ speechSynthesis.cancel(); this.cutAt=performance.now(); } }catch(e){} },
+  next(){ const now=performance.now();
+    // Chrome silently drops a line that starts right after the voice was interrupted, so wait a moment first
+    if(this.tts()&&now-this.cutAt<260){ this.cur=null; clearTimeout(this.wait); this.wait=setTimeout(()=>{ this.wait=0; if(!this.cur) this.next(); },270-(now-this.cutAt)); return; }
+    let it=this.q.shift(); while(it&&it.pri<3&&now-it.at>9000) it=this.q.shift(); if(!it){ this.cur=null; return; } this.cur=it;
     const sub=it.text.replace(/⟨([^|⟩]*)\|([^⟩]*)⟩/g,'$1'), sp=it.text.replace(/⟨([^|⟩]*)\|([^⟩]*)⟩/g,'$2');
-    const words=sp.split(/\s+/).length, rate=it.who?1:(1.04+it.ex*.08);
+    const words=sp.split(/\s+/).length, rate=it.rate||(it.who?1:(1.04+it.ex*.08)); it.t0=performance.now();
     this.curT=words*.36/rate+.8+it.gap; this.showSub(sub,it.who);
     if(this.tts()){ try{ if(!this.voices[0]) this.pickVoices(); const u=new SpeechSynthesisUtterance(sp), v=this.voices[it.who]||this.voices[0];
         if(v){ u.voice=v; u.lang=v.lang; } else u.lang='en-GB';
-        u.rate=rate; u.pitch=it.who?(this.voices[1]&&this.voices[1]!==this.voices[0]?1:.78):(1+it.ex*.07); u.volume=this.vol;
-        const me=it; u.onend=()=>{ if(this.cur===me){ this.cur=null; setTimeout(()=>{ if(!this.cur) this.next(); },180); } };
-        u.onerror=u.onend; speechSynthesis.speak(u); }catch(e){} } },
+        u.rate=rate; u.pitch=it.pitch||(it.who?(this.voices[1]&&this.voices[1]!==this.voices[0]?1:.78):(1+it.ex*.07)); u.volume=this.vol;
+        const me=it; u.onend=()=>{ if(this.cur===me) this.done(); };
+        u.onerror=u.onend; this.utt=u;   // keep a reference: Chrome can lose the line (and never say it finished) if nothing holds on to it
+        try{ speechSynthesis.resume(); }catch(e){} speechSynthesis.speak(u); }catch(e){} } },
+  done(){ this.cur=null; clearTimeout(this.gapT); this.gapT=setTimeout(()=>{ if(!this.cur&&!this.wait) this.next(); },120); },
   showSub(t,who){ const el=$('#commSub'); if(this.mode==='off'){ el.hidden=true; return; }
     el.textContent=''; const b=document.createElement('b'); b.textContent=who?'Co-commentator':'Commentator'; el.append(b,document.createTextNode(t)); el.hidden=false; this.subT=0; },
   hideSub(){ const el=$('#commSub'); if(el) el.hidden=true; },
   tick(dt){ const m=state.mode;
-    if(m==='menu'){ if(this.cur||this.q.length) this.stop(); return; }
-    if(this.cur){ this.curT-=dt; if(this.curT<-(this.tts()?6:0)||(!this.tts()&&this.curT<=0)){ this.cur=null; this.next(); } }   // timer fallback if the voice never reports it finished
+    if(m==='menu'||m==='pause'){ if(this.cur||this.q.length) this.stop(); return; }
+    if(this.cur){ this.curT-=dt;
+      // don't rely on the voice saying it's finished: if nothing is speaking any more, move on
+      const quiet=this.tts()&&performance.now()-this.cur.t0>700&&!speechSynthesis.speaking&&!speechSynthesis.pending;
+      if(quiet||this.curT<-(this.tts()?2:0)||(!this.tts()&&this.curT<=0)){ if(!quiet) this.hush(); this.cur=null; this.next(); } }   // timer fallback if the voice never reports it finished
     else { this.subT+=dt; if(this.subT>1.4) this.hideSub(); }
-    if(m==='play'&&state.goalTimer<=0&&!this.cur&&!this.q.length&&this.mode!=='off'){ this.chatT-=dt; if(this.chatT<=0){ this.chatT=rand(7,13); this.chatter(); } } },
-  chatter(){ const o=ball.owner;
+    // they never stop talking: as soon as nobody is speaking, someone says something
+    if(!this.cur&&!this.q.length&&!this.wait&&this.mode!=='off'){ this.chatT-=dt; if(this.chatT<=0){ this.chatT=rand(.25,.8); this.chatter(); } } },
+  recent:[],
+  // pick a line that hasn't been said lately
+  fresh(list){ for(let i=0;i<8;i++){ const l=pk(list); if(!this.recent.includes(l)){ this.recent.push(l); if(this.recent.length>40) this.recent.shift(); return l; } } return pk(list); },
+  talk(list,o={}){ this.say(this.fresh(list),Object.assign({pri:1},o)); },
+  chatter(){ const m=state.mode;
+    if(m!==this.cm){ this.cm=m; this.cmN=0; } if((m==='half'||m==='end')&&++this.cmN>7) return;
+    if(m==='sp') return this.spTalk(); if(m==='fk') return this.fkTalk(); if(m==='replay') return this.replayTalk();
+    if(m==='half') return this.halfTalk(); if(m==='so') return this.soTalk(); if(m==='end') return this.endTalk();
+    if(m!=='play') return;
+    if(state.goalTimer>0) return this.talk(['Listen to this crowd!','The players are all over him!','What a moment that is!','The bench is on its feet!','You could hear that goal for miles!','Look what it means to them!']);
     if(!this.late&&state.matchLen&&!state.et&&matchMinute()>=85){ this.late=true; const d=Math.abs(state.score[0]-state.score[1]);
-      this.say(d<=1?pk(['We are into the final minutes, and this is still in the balance.','Not long left now. Every touch matters.']):'Into the final minutes here.',{pri:1}); return; }
-    if(!o){ if(Math.random()<.4) this.say(pk(['Loose ball…','Up for grabs.','It breaks free.']),{pri:1}); return; }
-    if(o.role==='GK'){ this.say(pk(['The keeper has it.','Keeper looking to start an attack.']),{pri:1}); return; }
-    const a=o.pos.x*o.T.dir/FL, n=nmP(o), t=tnm(o.team);
-    if(Math.random()<.18){ const tp=state.poss[0]+state.poss[1]||1, pa=Math.round(state.poss[o.team]/tp*100);
-      if(pa>=56){ this.say(`${t} have had ${pa} percent of the ball.`,{who:1,pri:1}); return; } }
-    if(a>.55) this.say(pk([`${cap(n)} in a dangerous position…`,`${t} are threatening here.`,`${cap(n)}, looking for an opening.`,`${cap(n)} on the edge of the box…`]),{pri:1,ex:1});
-    else if(a<-.3) this.say(pk([`${t} building from the back.`,`${cap(n)} on the ball in his own half.`,`Patient from ${t}.`]),{pri:1});
-    else this.say(pk([`${cap(n)} on the ball.`,`${cap(n)} looks up…`,`${t} knocking it around nicely.`,`${cap(n)} drives forward.`,`Good spell of possession for ${t}.`]),{pri:1}); },
+      return this.say(d<=1?'We are into the final minutes, and this is still in the balance.':'Into the final minutes here.',{pri:1}); }
+    // two in five lines go to the co-commentator
+    if(Math.random()<.4) return this.talk(this.punditLines(),{who:1});
+    this.talk(this.playLines(),{ex:this.danger()?1:0}); },
+  danger(){ const o=ball.owner; return !!(o&&o.role!=='GK'&&o.pos.x*o.T.dir/FL>.55); },
+  playLines(){ const o=ball.owner;
+    if(!o){ const sp=Math.hypot(ball.vel.x,ball.vel.z);
+      return sp>14?['The ball is pinged forward…','Long ball over the top…','Here it comes…','Searching pass…']:['Loose ball…','Up for grabs.','It breaks free.','Who wants it?','Fifty-fifty here.','Second ball…']; }
+    const n=nmP(o), N=cap(n), t=tnm(o.team), a=o.pos.x*o.T.dir/FL, opp=teams[1-o.team];
+    if(o.role==='GK') return ['The keeper has it.',`${t} keeper looking to start an attack.`,'Keeper takes his time.','The keeper scans his options.'];
+    let close=99; for(const q of opp.players) if(!q.off) close=Math.min(close,dxz(q.pos,o.pos));
+    const sp=Math.hypot(o.vel.x,o.vel.z), wide=Math.abs(o.pos.z)>FW*.62, L=[];
+    if(close<2.2) L.push(`${N} under pressure…`,`${N} is closed down quickly.`,`${N} has to be careful here.`,`${N} holds him off.`);
+    if(sp>7) L.push(`${N} picks up speed!`,`${N} is away!`,`${N} driving forward!`,`${N} on the charge!`);
+    if(wide) L.push(`${N} down the wing…`,`${N} hugging the touchline.`,`${N} out wide, looking for a cross.`);
+    if(a>.55) L.push(`${N} in a dangerous position…`,`${t} are threatening here.`,`${N}, looking for an opening.`,`${N} on the edge of the box…`,`Can ${n} find a way through?`,`${N} into the area…`);
+    else if(a<-.3) L.push(`${t} building from the back.`,`${N} on the ball in his own half.`,`Patient from ${t}.`,`${N} plays it around the back.`,`${t} keeping the ball.`);
+    else L.push(`${N} on the ball.`,`${N} looks up…`,`${t} knocking it around nicely.`,`${N} in the middle of the park.`,`Good spell of possession for ${t}.`,`${N} takes a touch.`,`${N} spots a pass…`);
+    return L; },
+  punditLines(){ const [a,b]=state.score, mn=matchMinute(), lead=a===b?-1:a>b?0:1, A=tnm(0), B=tnm(1), L=[];
+    const tp=state.poss[0]+state.poss[1]||1, pa=Math.round(state.poss[0]/tp*100), sh=state.shots||[0,0], fo=state.fouls||[0,0], ye=state.yel||[0,0], of=state.offN||[0,0];
+    const stad=(STADIUMS.find(s=>s.id===stadium)||{name:'this ground'}).name;
+    if(lead<0) L.push(a===0?'Still goalless, but there is plenty going on.':'Level, and it could go either way.','Whoever scores next will be in a great position.','Neither side wants to give an inch.','It is finely balanced, this.');
+    else { const W=tnm(lead), Lo=tnm(1-lead), d=Math.abs(a-b);
+      L.push(d>=2?`${W} are well in control.`:`${W} are just ahead, but it is tight.`,`${Lo} need a goal.`,`${Lo} have to take a few more risks now.`,d>=3?`This is turning into a long night for ${Lo}.`:`${W} cannot afford to sit back.`); }
+    if(pa>=58) L.push(`${A} have had ${pa} percent of the ball.`,`${B} are doing a lot of chasing.`); else if(pa<=42) L.push(`${B} have had ${100-pa} percent of the ball.`,`${A} are doing a lot of chasing.`);
+    if(sh[0]+sh[1]>0) L.push(`${A} have had ${nw(sh[0])} ${sh[0]===1?'shot':'shots'}, ${B} ${nw(sh[1])}.`);
+    if(fo[0]+fo[1]>=3) L.push(`${nw(fo[0]+fo[1])} fouls already. The referee is busy.`,'Some crunching tackles in this game.');
+    if(ye[0]+ye[1]>0) L.push('Players on a yellow will have to be careful now.');
+    if(of[0]+of[1]>0) L.push('They need to time those runs better.','The defensive line has been very good.');
+    if(mn<15) L.push(`Just ${nw(Math.max(1,mn))} ${mn<=1?'minute':'minutes'} gone.`,'Both sides still feeling each other out.','A bright start from both teams.');
+    else if(mn>=60&&mn<85) L.push('We are past the hour mark.','The legs will start to go soon.','Time for a change of approach, maybe.');
+    else if(mn>=40&&mn<46) L.push('Getting close to half-time.');
+    if(state.et) L.push('Extra time, and the legs are really heavy now.','Penalties are looming if nobody scores.');
+    for(const ti of [0,1]){ if(ment[ti]>=3) L.push(`${tnm(ti)} have really gone for it with that attacking setup.`); if(ment[ti]<=1) L.push(`${tnm(ti)} are sitting very deep.`); }
+    const g=state.gls||{}; for(const [i,c] of Object.entries(g)){ const p=all[+i]; if(p&&c>=1) L.push(`${cap(nmPT(p))} already has ${c>1?nw(c)+' goals':'a goal'} today.`); }
+    const W={night:'The floodlights make this place special.',rain:'The rain is making the surface really quick.',sun:'Lovely sunshine for football.',indoor:'Under the roof here, the noise is incredible.'}[stadium];
+    L.push(`Great atmosphere here at ${stad}.`,W||'What a setting.','The midfield battle is fascinating.','You have to be patient against a team like this.','The full-backs are pushing really high.','Lots of space opening up in midfield.','The keepers have hardly been tested.','It is all about that final ball.','The fans are making themselves heard.','One moment of quality could settle this.','Discipline is going to matter today.','Good tempo to this game.');
+    try{ if(uclPlaying&&uclPlaying.agg){ const g2=uclPlaying.agg, x=a+g2.me, y=b+g2.opp; L.push(x===y?`Level on aggregate at ${scS(x,y)}.`:`${tnm(x>y?0:1)} lead ${scS(Math.max(x,y),Math.min(x,y))} on aggregate.`); }
+      if(uclPlaying&&uclPlaying.f.st==='F'||wcPlaying&&wcPlaying.ko) L.push('Huge stakes tonight.','Nobody wants to be on the wrong end of this one.'); }catch(e){}
+    return L; },
+  spTalk(){ const sp=state.sp; if(!sp) return; const t=tnm(sp.tm), k=sp.kind;
+    if(k==='Corner') return this.talk(['Everyone up in the box.','Who is going to attack this?','Big bodies in the area.','Lots of pushing and pulling in there.',`${t} have a few tall players up.`,'Dangerous delivery coming.']);
+    if(k==='Throw-in') return this.talk([`Throw-in for ${t}.`,'Quick throw on.','Looking for a teammate.',`${t} take it from the touchline.`]);
+    if(k==='Goal kick') return this.talk(['Goal kick.','The keeper will look to go long.','Short or long here?',`${t} restart from the back.`]);
+    this.talk(['They will look to work this one.','Free kick, and players getting into position.','A chance to get the ball forward.',`${t} take their time over this.`]); },
+  fkTalk(){ const fk=state.fk; if(!fk) return;
+    if(fk.pen) return this.talk(['Can he hold his nerve?','The keeper bouncing on his line.','Total silence in the stadium.','He has to pick his spot.','Big moment, this.']);
+    this.talk(['The wall is lining up.','The keeper is organising his wall.','Right in the shooting zone.','Over the wall or around it?','This is a real chance.','He has been practising these.']); },
+  replayTalk(){ this.talk(['Let us have another look at that.','Watch the run here.','Look at the technique!','The keeper got nowhere near it.','Just watch this again.','Brilliant from start to finish.','Look at the space he found.'],{who:Math.random()<.6?1:0}); },
+  halfTalk(){ const [a,b]=state.score, sh=state.shots||[0,0];
+    this.talk([`At the break it is ${tnm(0)} ${scS(a,b)} ${tnm(1)}.`,`${tnm(0)} had ${nw(sh[0])} ${sh[0]===1?'shot':'shots'} in that half, ${tnm(1)} ${nw(sh[1])}.`,'Plenty for the managers to think about.','I expect changes at the break.','A lot of running in that first half.','The second half could be very different.'],{who:Math.random()<.5?1:0}); },
+  soTalk(){ this.talk(['The tension is unbearable.','Who wants to be the hero?','The keeper needs a big save here.','You can barely watch.','Every kick could decide it.','Nerves everywhere.','Pick your spot and hit it.'],{who:Math.random()<.4?1:0}); },
+  endTalk(){ const [a,b]=state.score;
+    this.talk(['What a game that was.','Good performance all round.',a===b?'Honours even in the end.':`${tnm(a>b?0:1)} deserved that.`,'Plenty to talk about after this one.','The fans will be talking about this for a while.','Thank you for joining us.','We will see you next time.'],{who:Math.random()<.5?1:0}); },
   ev(k,a){ if(this.mode==='off'||!a||typeof a!=='object') return; const P=i=>Number.isInteger(i)&&i>=0&&i<all.length?all[i]:null;
     try{ (this.E[k]||(()=>{})).call(this,a,P); }catch(e){} },
   E:{
@@ -3234,7 +3330,9 @@ const comm={mode:'voice',vol:.9,q:[],cur:null,curT:0,voices:[null,null],chatT:8,
       else if(a.kind==='fk') body=pk([`${cap(nmP(p))} curls it in from the free kick! What a strike!`,`Over the wall and in! Brilliant from ${nmPT(p)}!`]);
       else if(a.kind==='header') body=pk([`${cap(nmP(p))} rises highest and heads it home!`,`A towering header from ${nmPT(p)}!`]);
       else body=pk([`${cap(nmPT(p))} finds the net!`,`${cap(nmPT(p))} buries it!`,`Clinical from ${nmPT(p)}!`,`${cap(nmPT(p))} lashes it in!`,`And ${nmPT(p)} makes no mistake!`]);
+      if(a.siu) this.say('⟨SIUUUUU!|See-yooooo!⟩',{pri:3,ex:2,rate:.8,pitch:1.4});
       this.say(`${shout} ${body}`,{pri:3,ex:2});
+      if(a.siu) this.say('⟨SIUUUUU!|See-yooooo!⟩',{who:1,pri:3,ex:2,rate:.8,pitch:1.3});
       let after;
       if(a.g===3) after="That's his hat-trick!"; else if(a.g===2&&Math.random()<.6) after='His second of the game!';
       else if(mine===theirs) after=pk([`${tnm(t)} are level!`,`And it is all square again at ${scS(s0,s1)}!`]);
@@ -3292,7 +3390,7 @@ for(const ev of ['pointerdown','keydown','touchstart']) window.addEventListener(
 // host or single player: say it here, and send it to the online opponent
 function commEv(k,a={}){ if(net.on&&!net.host) return; comm.ev(k,a); if(net.on&&net.host){ comm.log.push([++comm.n,k,a]); if(comm.log.length>6) comm.log.shift(); } }
 function commApply(list){ if(!Array.isArray(list)) return; for(const e of list){ if(!Array.isArray(e)||!Number.isInteger(e[0])||typeof e[1]!=='string') continue;
-  if(e[0]<comm.seen-50) comm.seen=0; if(e[0]>comm.seen){ comm.seen=e[0]; comm.ev(e[1],e[2]); } } }
+  if(e[0]<comm.seen-50) comm.seen=0; if(e[0]>comm.seen){ comm.seen=e[0]; if(e[1]==='goal'&&e[2]&&e[2].siu) sfx.siuCrowd(.3); comm.ev(e[1],e[2]); } } }
 
 /* commentary settings */
 function syncCommUI(){ document.querySelectorAll('#commSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===comm.mode))); $('#commVol').value=Math.round(comm.vol*100);
@@ -3315,6 +3413,19 @@ function openNames(){ const sel=$('#namesClub'); if(!sel.options.length){ for(co
   $('#namesMsg').textContent=''; $('#namesPasteBox').hidden=true; renderNames(); show('#menu',false); show('#namesOv',true); $('#namesOv').scrollTop=0; }
 function closeNames(){ show('#namesOv',false); show('#menu',true); }
 $('#namesBtn').addEventListener('click',openNames);
+/* quick add: "POR 7 Name" per line */
+function teamFrom(txt){ const t=txt.trim().toLowerCase().replace(/[.']/g,''); if(!t) return null;
+  return CLUBS.find(c=>c.abbr.toLowerCase()===t)||CLUBS.find(c=>c.name.toLowerCase().replace(/[.']/g,'')===t)||CLUBS.find(c=>c.short&&c.short.toLowerCase().replace(/[.']/g,'')===t)||null; }
+function quickAdd(){ const lines=$('#quickText').value.split(/\r?\n/), bad=[]; let n=0; const touched=new Set();
+  for(const raw of lines){ const line=raw.trim(); if(!line) continue;
+    const m=line.match(/^(.+?)[\s,;:]+#?(\d{1,2})[\s,;:\-–]+(.+)$/); const club=m&&teamFrom(m[1].replace(/[,;:]+$/,'')), num=m?parseInt(m[2],10):0, nm=m?cleanName(m[3].replace(/^[-–:,\s]+/,'')):'';
+    if(!club||num<1||num>11||!nm){ bad.push(line); continue; }
+    pnames[club.abbr]=pnames[club.abbr]||{}; pnames[club.abbr][num]=nm; touched.add(club.abbr); n++; }
+  saveNames(); renderNames();
+  $('#quickMsg').textContent=(n?`Added ${n} ${n===1?'name':'names'} for ${touched.size} ${touched.size===1?'team':'teams'}.`:'No names added.')+(bad.length?` Couldn't read ${bad.length} ${bad.length===1?'line':'lines'}, left in the box: check the team code and that the number is 1 to 11.`:'');
+  $('#quickText').value=bad.join('\n'); }
+$('#quickAdd').addEventListener('click',quickAdd);
+(()=>{ const box=$('#quickCodes'); for(const [lbl,list] of namesClubs()) for(const c of list){ const d=document.createElement('div'), b=document.createElement('b'); b.textContent=c.abbr; d.append(b,document.createTextNode(c.name)); box.append(d); } })();
 $('#namesDone').addEventListener('click',closeNames);
 $('#namesClub').addEventListener('change',renderNames);
 $('#namesClear').addEventListener('click',()=>{ delete pnames[$('#namesClub').value]; saveNames(); renderNames(); $('#namesMsg').textContent='Names cleared for this club.'; });
