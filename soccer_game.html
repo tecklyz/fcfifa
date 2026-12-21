@@ -1369,6 +1369,8 @@ const drSave=()=>{ try{ localStorage.setItem(DR_KEY,JSON.stringify(draftInv)); }
 // Training (levels 1–5) and Rank up (ranks 1–5): +1 OVR each, never past 130. Kept per player (club + number).
 const UPG_KEY=AK('fcfifa-upg'); let upg={}; try{ const v=JSON.parse(localStorage.getItem(UPG_KEY)||'{}'); if(v&&typeof v==='object') upg=v; }catch(e){}
 const upgSave=()=>{ try{ localStorage.setItem(UPG_KEY,JSON.stringify(upg)); }catch(e){} };
+// Online, both clubs use their standard ratings: the host simulates the match, so its own save must not change either team
+const saveRatings=()=>{ try{ return !net.on; }catch(e){ return true; } };
 const upgOf=(a,n)=>upg[a+'#'+n]||{tr:0,rk:0};
 const RANK_COST=[140,280,420,560,700];
 // Head to Head vs AI: the opponent club's players are rated around a level set by your division
@@ -1377,7 +1379,7 @@ function h2hOppOvr(abbr,num){ if(!h2hOpp||abbr!==h2hOpp.abbr||num<1||num>16) ret
   return Math.max(80,Math.min(130,h2hOpp.base+((h>>>0)%7)-3-(num>=12?2:0))); }
 // Training: level 0–30, separate from OVR. Each level costs spare draft cards: 1, then the Fibonacci sequence (1, 1, 2, 3, 5, 8, …).
 const TRAIN_MAX=30, TRAIN_FIB=(()=>{ const f=[1,1]; while(f.length<TRAIN_MAX) f.push(f[f.length-1]+f[f.length-2]); return f; })();
-const trLvl=p=>{ if(!p||!p.T) return 0; const u=upg[idA(p)+'#'+idN(p)]; return u?Math.min(TRAIN_MAX,u.tr||0):0; };
+const trLvl=p=>{ if(!p||!p.T||!saveRatings()) return 0; const u=upg[idA(p)+'#'+idN(p)]; return u?Math.min(TRAIN_MAX,u.tr||0):0; };
 const trK=p=>trLvl(p)/TRAIN_MAX;
 const RP_VAL={118:20,119:25,120:30,121:40,122:55,123:75,124:110,125:160,126:230,127:330,128:480,129:700};
 const cardOf=num=>num>=100?draftInv.cards[num-100]||null:null;
@@ -2679,12 +2681,12 @@ function steer(p,tx,tz,spd,dt){ const dx=tx-p.pos.x,dz=tz-p.pos.z,d=Math.hypot(d
 // Tecklyz are all 130. The star 7s, 10s and 9s are 129. Real Madrid 119–129; everyone else 110–128 depending on the club.
 const OVR_STAR={MUN:7,RMA:7,NAS:7,JUV:7,POR:7,BAR:10,MIA:10,ARG:10,MCI:9,NOR:9};
 const ovrCache=new Map();
-function ovrFor(abbr,num){ const c=cardOf(num); if(c) return ovrFor(c.a,c.n); { const o=h2hOppOvr(abbr,num); if(o) return o; } const b=ovrBase(abbr,num), u=upg[abbr+'#'+num];
+function ovrFor(abbr,num){ const c=cardOf(num); if(c) return ovrFor(c.a,c.n); { const o=h2hOppOvr(abbr,num); if(o) return o; } const b=ovrBase(abbr,num), u=saveRatings()&&upg[abbr+'#'+num];
   return u?Math.min(130,b+(u.rk||0)):b; }
 // your starter club's own players (My Club) are rated 92–100: draft better ones to improve the team
 function starterOvr(a,n){ let h=2166136261; for(const ch of 'st#'+a+'#'+n) h=Math.imul(h^ch.charCodeAt(0),16777619); h^=h>>>15; return 92+((h>>>0)%9); }
 function ovrBase(abbr,num){ { const c=cardOf(num); if(c) return ovrBase(c.a,c.n); }
-  { let mine=null; try{ mine=draftInv.myClub; }catch(e){} if(mine&&abbr===mine&&num>=1&&num<=16) return starterOvr(abbr,num); }
+  { let mine=null; try{ mine=draftInv.myClub; }catch(e){} if(mine&&saveRatings()&&abbr===mine&&num>=1&&num<=16) return starterOvr(abbr,num); }
   const key=abbr+'#'+num, c0=ovrCache.get(key); if(c0) return c0; let v; const role=roleOfNum(abbr,num);
   if(abbr==='TEC') v=130;
   else if(OVR_STAR[abbr]===num) v=129;
@@ -3835,8 +3837,13 @@ function startGuest(){
   updateBoard(); show('#menu',false); show('#endOv',false); show('#pauseOv',false); setHud(true);
   banner('Kick off',`${teams[0].name} vs ${teams[1].name}`,'l',1.6);
 }
-function netAbort(msg){
-  let h2hP=null; if(typeof h2hPlaying!=='undefined'&&h2hPlaying&&!h2hPlaying.done&&msg){ h2hP=h2hPlaying; h2hPlaying=null; const sc=state.score, me=net.me; h2hApply('W',sc[me],sc[1-me],'Online player (left)',true); msg='Your opponent left the match. You get the win.'; }
+// left: the opponent closed the match. Without it the connection just dropped and nobody can tell whose fault it was, so no one gains
+// from it: a player who was behind takes the loss, otherwise the match doesn't count.
+function netAbort(msg,left){
+  let h2hP=null; if(typeof h2hPlaying!=='undefined'&&h2hPlaying&&!h2hPlaying.done&&msg){ h2hP=h2hPlaying; h2hPlaying=null; const sc=state.score, me=net.me, gf=sc[me], ga=sc[1-me];
+    if(left){ h2hApply('W',gf,ga,'Online player (left)',true); msg='Your opponent left the match. You get the win.'; }
+    else if(gf<ga){ h2hApply('L',gf,ga,'Online player (connection lost)',true); msg='The connection was lost while you were behind, so it counts as a loss.'; }
+    else msg='The connection was lost. This match does not count.'; }
   const g=net.game; net.game=null;
   try{ net.unsubGame&&net.unsubGame(); }catch(e){} net.unsubGame=null;
   if(g) g.leave().catch(()=>{}); net.peer=null;
@@ -3920,7 +3927,7 @@ function beginRoomMatch(L,host,h){
   if(!host) state.matchLen=len;
   Object.assign(net,{on:true,evSeq:0,evs:[],remoteSeq:0,remoteIn:{x:0,z:0,sp:false},hb:0,lastHb:-1,lastSt:null,seen:null,bn:null,shotN:0,shot:null,lastRecv:performance.now()});
   human[1]=true;
-  net.unsubGame=L.onPeers(ch=>{ if(state.mode!=='menu'&&state.mode!=='end'&&ch.left.some(p=>p.peer===net.partner)) netAbort('Your friend left the match.'); });
+  net.unsubGame=L.onPeers(ch=>{ if(state.mode!=='menu'&&state.mode!=='end'&&ch.left.some(p=>p.peer===net.partner)) netAbort('Your friend left the match.',performance.now()-net.lastRecv<3000); });   // data right up to the close = they left; silence first = the connection died
   setMatchup(false); show('#searchOv',false);
   if(host) startMatch(); else startGuest();
 }
