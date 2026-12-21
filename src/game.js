@@ -62,6 +62,7 @@ export * from './modes/world-cup.js';
 export * from './modes/champions-league.js';
 export * from './modes/my-club.js';
 export * from './modes/draft.js';
+export * from './modes/shard-shop.js';
 export * from './modes/head-to-head.js';
 export * from './modes/trophy.js';
 export * from './modes/competition-stats.js';

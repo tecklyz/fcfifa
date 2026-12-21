@@ -1194,3 +1194,67 @@ body.trophyOn #commSub {
 #roomRow .lbl {
   text-align: center;
 }
+.drTab.shop {
+  background: linear-gradient(135deg, #0c6f9c, #123a7a);
+}
+.drTab.shop em {
+  background: rgba(0, 0, 0, 0.35);
+}
+.drTab.shop.on {
+  background: linear-gradient(135deg, #d9b53d, #8f6a12);
+}
+.shopBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.shopBar select,
+.shopBar input {
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #1d0c52;
+  color: #fff;
+  font: inherit;
+}
+.shopBar input {
+  flex: 1 1 170px;
+}
+.shopGrid .drCell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shopBuy {
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  background: #35c8ff;
+  color: #04202e;
+}
+.shopBuy.sure {
+  background: #c6ff3d;
+}
+.shopBuy[disabled] {
+  background: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.75);
+  cursor: not-allowed;
+}
+.shopMore {
+  display: block;
+  margin: 14px auto 0;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.shopGrid {
+  justify-content: center;
+}
+.shopGrid .drCell .pc.dc {
+  --w: 104px;
+}

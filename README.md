@@ -7,6 +7,7 @@ A 3D football game that runs in the browser, built with Three.js, PeerJS and Vit
 - **Quick match** against the AI, or straight to a penalty shootout
 - **World Cup, Champions League and League**, with tables, knockouts and top scorers
 - **My Club and Draft**: pick a starter club, open cards, train and upgrade players
+- **Star Shard shop**: earn Star Shards from drafts and buy the exact player you want
 - **Head to Head**: climb the divisions against other players online, or the AI if nobody is found
 - **Friend rooms**: share a code or link and play each other
 
