@@ -70,6 +70,7 @@ function secondHalf() {
   if (state.mode !== 'half') return;
   show('#halfOv', false);
   state.mode = 'play';
+  state.lastGoal = null;
   state.chal = [1, 1];
   for (const p of all) if (p.stam != null) p.stam = Math.min(1, p.stam + 0.08);
   kickoff(1);
@@ -106,6 +107,7 @@ function fullTime() {
   } else endMatch();
 }
 function startET() {
+  state.lastGoal = null;
   state.chal = [1, 1];
   state.et = { len: Math.max(30, Math.round(state.matchLen / 4)) };
   state.halfDue = false;

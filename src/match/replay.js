@@ -21,6 +21,7 @@ import {
   net,
   netSend,
   sfx,
+  shirtN,
   show,
   startVAR,
   state,
@@ -71,7 +72,7 @@ function celebStep(p, dt) {
     if (!c.said && c.t >= 1.55) {
       c.said = true;
       sfx.roar();
-      banner('SIUUU!', `#${p.num} ${teams[p.team].name}`, p.team === 0 ? 'h' : 'a', 2.2);
+      banner('SIUUU!', `#${shirtN(p.num)} ${teams[p.team].name}`, p.team === 0 ? 'h' : 'a', 2.2);
     }
     return;
   }

@@ -282,7 +282,7 @@ const comm = {
   tick(dt) {
     const m = state.mode;
     if (m === 'menu' || m === 'pause') {
-      if (this.cur || this.q.length) this.stop();
+      if ((this.cur || this.q.length) && performance.now() > (this.demoT || 0)) this.stop();
       return;
     }
     if (this.cur) {
@@ -1087,10 +1087,11 @@ document.querySelectorAll('#commSeg button').forEach((b) =>
     comm.stop();
     if (comm.mode !== 'off') {
       comm.unlock();
+      comm.demoT = performance.now() + 3200; // let the sample play in the menu
       comm.say(comm.mode === 'voice' ? 'Commentary is on. Enjoy the game.' : 'Subtitles are on.', { pri: 2 });
       setTimeout(() => {
         if (state.mode === 'menu') comm.hideSub();
-      }, 2600);
+      }, 3200);
     }
   }),
 );

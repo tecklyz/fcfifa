@@ -6,6 +6,7 @@ import {
   clubOf,
   esc,
   hexCss,
+  lgOrd,
   pickIdx,
   psAwards,
   psBoard,
@@ -90,7 +91,7 @@ const U_NAME = {
 function uclSave() {
   try {
     if (ucl) localStorage.setItem(UCL_KEY, JSON.stringify(ucl));
-    else localStorage.removeItem(UCL_KEY);
+    else localStorage.setItem(UCL_KEY, 'null'); // saved as empty so the change also reaches other devices
   } catch (e) {}
 }
 const simRes = (ra, rb, ko) => {
@@ -239,6 +240,7 @@ function uclLeagueStep() {
     }
   const myOpp = uFix('L')
     .filter((f) => f.res && (f.a === ucl.me || f.b === ucl.me))
+    .sort((x, y) => x.md - y.md)
     .map((f) => (f.a === ucl.me ? f.b : f.a))
     .pop();
   const used = new Set([ucl.me, myOpp]),
@@ -276,7 +278,10 @@ function uclAdvance() {
     for (let i = 0; i < 8; i++) pushTie('R16', i, ucl.top8[i], tieWin('PO', 7 - i));
   } else if (next === 'QF' || next === 'SF') {
     const n = uFix(st).filter((f) => f.leg === 2).length;
-    for (let i = 0; i + 1 < n; i += 2) pushTie(next, i / 2, tieWin(st, i), tieWin(st, i + 1));
+    for (let i = 0; i + 1 < n; i += 2) {
+      const rank = (c) => ucl.final.indexOf(c); // the higher-ranked club is at home in the second leg
+      pushTie(next, i / 2, ...[tieWin(st, i), tieWin(st, i + 1)].sort((x, y) => rank(x) - rank(y)));
+    }
   } else if (next === 'F') ucl.fixtures.push({ st: 'F', i: 0, a: tieWin('SF', 0), b: tieWin('SF', 1), res: null });
   else if (next === 'done') ucl.champion = winOf(uFix('F')[0]);
   ucl.stage = next;
@@ -321,7 +326,7 @@ function uStatus() {
   const F = uFix('F')[0];
   if (F && F.res && (F.a === ucl.me || F.b === ucl.me) && winOf(F) !== ucl.me) return 'You lost the final. Runners-up!';
   if (ucl.final && ucl.final.indexOf(ucl.me) >= 24)
-    return `Out in the league phase (finished ${ucl.final.indexOf(ucl.me) + 1}th).`;
+    return `Out in the league phase (finished ${lgOrd(ucl.final.indexOf(ucl.me) + 1)}).`;
   return '';
 }
 function renderUCL() {

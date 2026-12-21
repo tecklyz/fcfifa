@@ -100,8 +100,11 @@ function step(dt) {
     state.mode === 'var' ||
     state.mode === 'subc'
   ) {
+    if (state.mode === 'replay' && state.replay && state.replay.review) {
+      replayStep();
+      return;
+    }
     if (guest()) {
-      if (state.replay && state.replay.review) return;
       netFollow(dt);
       return;
     }
@@ -300,6 +303,19 @@ function step(dt) {
   stepBall(dt);
   if (net.on) netSend(false);
 }
+// a ball nobody will fetch (after a goal or a missed penalty) stops at the boards instead of rolling away for ever
+function ballBarrier() {
+  const X = FL + 8,
+    Z = FW + 6;
+  if (Math.abs(ball.pos.x) > X) {
+    ball.pos.x = clamp(ball.pos.x, -X, X);
+    ball.vel.x *= -0.2;
+  }
+  if (Math.abs(ball.pos.z) > Z) {
+    ball.pos.z = clamp(ball.pos.z, -Z, Z);
+    ball.vel.z *= -0.2;
+  }
+}
 function stepBall(dt) {
   const prev = ball.pos.clone();
   if (ball.scripted) return;
@@ -407,6 +423,7 @@ function stepBall(dt) {
     if (state.goalTimer <= 0 && Math.abs(ball.pos.x) > FL + BR) goal(s > 0 ? 0 : 1);
     return;
   }
+  if (state.goalTimer > 0) ballBarrier();
   if (state.goalTimer > 0 || ball.scripted) return;
   if (ball.owner && Math.abs(ball.pos.z) < FW + BR && Math.abs(ball.pos.x) < FL + BR) return;
   // out of play
@@ -537,4 +554,4 @@ function pickup() {
   take(best);
 }
 
-export { step };
+export { ballBarrier, step };

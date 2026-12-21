@@ -59,7 +59,14 @@ const GAME_KEYS = new Set([
   'KeyE',
   'KeyR',
 ]);
+const typing = (e) =>
+  !!(
+    e.target &&
+    e.target.closest &&
+    e.target.closest('input:not([type=range]):not([type=checkbox]), textarea, select')
+  );
 addEventListener('keydown', (e) => {
+  if (typing(e)) return;
   if (GAME_KEYS.has(e.code) && state.mode === 'play') e.preventDefault();
   keys[e.code] = true;
   if (e.repeat) return;
@@ -98,7 +105,7 @@ addEventListener('keydown', (e) => {
     } catch (_) {}
     return;
   }
-  if (state.mode === 'half' && !net.on && (e.code === 'Enter' || e.code === 'Space')) {
+  if (state.mode === 'half' && !net.on && $('#subOv').hidden && (e.code === 'Enter' || e.code === 'Space')) {
     e.preventDefault();
     secondHalf();
     return;

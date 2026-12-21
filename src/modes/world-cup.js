@@ -61,7 +61,7 @@ const esc = (s) =>
 function wcSave() {
   try {
     if (wc) localStorage.setItem(WC_KEY, JSON.stringify(wc));
-    else localStorage.removeItem(WC_KEY);
+    else localStorage.setItem(WC_KEY, 'null'); // saved as empty so the change also reaches other devices
   } catch (e) {}
 }
 function shuffle(a) {
@@ -176,11 +176,16 @@ function buildR32() {
   // group winners and the best four runners-up are seeded against the other qualifiers, never from their own group
   const seeds = shuffle([...win, ...run.slice(0, 4)]),
     rest = shuffle([...run.slice(4), ...thr]);
-  seeds.forEach((s, i) => {
-    let k = rest.findIndex((o) => o.g !== s.g);
-    if (k < 0) k = 0;
-    wc.fixtures.push({ st: 'R32', i, a: s.c, b: rest.splice(k, 1)[0].c, res: null });
-  });
+  // drawing one by one can leave only a team from the same group at the end: then draw again
+  let pairs;
+  do {
+    const left = shuffle(rest.slice());
+    pairs = seeds.map((s) => {
+      const k = left.findIndex((o) => o.g !== s.g);
+      return [s, left.splice(Math.max(0, k), 1)[0]];
+    });
+  } while (pairs.some(([s, o]) => s.g === o.g));
+  pairs.forEach(([s, o], i) => wc.fixtures.push({ st: 'R32', i, a: s.c, b: o.c, res: null }));
 }
 function buildNext(from, to) {
   const prev = stageFix(from).sort((x, y) => x.i - y.i);

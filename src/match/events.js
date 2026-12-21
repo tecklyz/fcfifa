@@ -5,6 +5,8 @@ import {
   clamp,
   esc,
   hexCss,
+  idA,
+  idN,
   matchMinute,
   nmOf,
   pname,
@@ -47,6 +49,7 @@ function passNote(p) {
       : f && f.team !== p.team
         ? null
         : state.assistFor;
+  if (f && f.team !== p.team) state.passFrom = null; // intercepted
 }
 function svInc(i) {
   const q = all[i];
@@ -58,7 +61,7 @@ function potmPick() {
     won = pe ? (pe[0] > pe[1] ? 0 : 1) : a > b ? 0 : a < b ? 1 : -1,
     conc = [b, a];
   const C = [];
-  for (const p of all) C.push({ t: p.team, abbr: p.T.abbr, n: p.num, nm: pname(p), role: p.role, st: p.st || {} });
+  for (const p of all) C.push({ t: p.team, abbr: idA(p), n: idN(p), nm: pname(p), role: p.role, st: p.st || {} });
   for (const r of state.retired || []) C.push(r);
   let best = null;
   for (const c of C) {

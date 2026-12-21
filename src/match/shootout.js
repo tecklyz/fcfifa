@@ -8,6 +8,7 @@ import {
   GW,
   all,
   ball,
+  ballBarrier,
   ballMesh,
   banner,
   clamp,
@@ -316,6 +317,7 @@ function soBall(dt) {
     ball.vel.x *= 0.92;
     ball.vel.z *= 0.92;
   }
+  ballBarrier();
   if (so.out === 'goal') {
     if (ball.pos.x > FL + 1.8) {
       ball.pos.x = FL + 1.8;

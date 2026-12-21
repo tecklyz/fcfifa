@@ -44,7 +44,7 @@ let lgPick = 'RMA',
 function lgSave() {
   try {
     if (lg) localStorage.setItem(LG_KEY, JSON.stringify(lg));
-    else localStorage.removeItem(LG_KEY);
+    else localStorage.setItem(LG_KEY, 'null'); // saved as empty so the change also reaches other devices
   } catch (e) {}
 }
 const lgCodes = () => CLUBS.slice(0, CLUB_N).map((c) => c.abbr);
@@ -285,6 +285,9 @@ function openLG() {
   toMenu();
   show('#menu', false);
   show('#lgOv', true);
+  // the page was closed on the full-time screen: that match is already saved, so move on instead of offering it again
+  const f = lg && !lg.champion && lgMine();
+  if (f && f.res) lgNextMD();
   renderLG();
   $('#lgOv').scrollTop = 0;
 }

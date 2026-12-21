@@ -140,7 +140,7 @@ function doSub(ti, out, pickK, now) {
   state.subQ.push({ ti, out, b });
   banner(
     'Substitution ready',
-    `${teams[ti].name}: #${out.num} off · #${b.num} on at the next stoppage`,
+    `${teams[ti].name}: #${shirtN(out.num)} off · #${shirtN(b.num)} on at the next stoppage`,
     ti === 0 ? 'h' : 'a',
     2,
   );
@@ -149,7 +149,7 @@ function doSub(ti, out, pickK, now) {
   return true;
 }
 function performSub(ti, out, b, quiet) {
-  const offNum = out.num,
+  const offNum = shirtN(out.num),
     offName = pname(out);
   try {
     state.retired.push({
@@ -164,7 +164,7 @@ function performSub(ti, out, b, quiet) {
   swapIn(out, b.num, b.look);
   state.subLog.push([all.indexOf(out), b.num, b.look]);
   out.st = { g: 0, a: 0, sh: 0, tk: 0, sv: 0, sk: 0, fo: 0, y: 0, r: 0 };
-  evPush({ ty: 'sub', t: ti, off: offNum, offNm: offName, on: b.num, onNm: pname(out) });
+  evPush({ ty: 'sub', t: ti, off: offNum, offNm: offName, on: shirtN(b.num), onNm: pname(out) });
   if (!quiet)
     banner(
       'Substitution',
@@ -235,8 +235,13 @@ function startSubC(q) {
   for (const o of all) o.vel.set(0, 0, 0);
   ball.vel.set(0, 0, 0);
   subcPose(state.subC, 0, true);
-  banner('Substitution', `${teams[q.ti].name}: #${p.num} off · #${q.b.num} on`, q.ti === 0 ? 'h' : 'a', 1);
-  commEv('sub', { t: q.ti, off: p.num, offName: pname(p), p: all.indexOf(p) });
+  banner(
+    'Substitution',
+    `${teams[q.ti].name}: #${shirtN(p.num)} off · #${shirtN(q.b.num)} on`,
+    q.ti === 0 ? 'h' : 'a',
+    1,
+  );
+  commEv('sub', { t: q.ti, off: shirtN(p.num), offName: pname(p), p: all.indexOf(p) });
   if (net.on && net.host) netSend(true);
 }
 function subcPose(S, dt, host) {
@@ -393,7 +398,7 @@ function renderSubs() {
   });
   const ok = left > 0 && out && !out.off && subSel.k >= 0 && B[subSel.k] && !B[subSel.k].used;
   $('#subGo').disabled = !ok;
-  $('#subGo').textContent = ok ? `#${out.num} off, #${B[subSel.k].num} on` : 'Make the change';
+  $('#subGo').textContent = ok ? `#${shirtN(out.num)} off, #${shirtN(B[subSel.k].num)} on` : 'Make the change';
   if (left <= 0) $('#subMsg').textContent = 'All five substitutions used.';
 }
 $('#subGo').onclick = () => {
@@ -402,8 +407,8 @@ $('#subGo').onclick = () => {
     B = state.bench[ti],
     x = B[subSel.k];
   if (!out || !x) return;
-  const offNum = out.num,
-    onNum = x.num;
+  const offNum = shirtN(out.num),
+    onNum = shirtN(x.num);
   if (guest()) {
     chosenSub(ti, subSel.out, subSel.k);
     x.used = true;

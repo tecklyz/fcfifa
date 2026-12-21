@@ -12,6 +12,7 @@ import {
   banner,
   camera,
   canDrag,
+  chalExpire,
   clamp,
   clearTricks,
   commEv,
@@ -55,6 +56,8 @@ function startSP(tm, x, z, kind) {
     dir = T.dir,
     gx = dir * FL;
   state.mode = 'sp';
+  state.assistFor = null;
+  state.passFrom = null;
   state.charge = -1;
   $('#power').hidden = true;
   for (const p of all) {
@@ -384,6 +387,7 @@ function spStep(dt) {
       sp.len = pathLen(sp.shot.pts);
       sp.ph = 'flight';
       sp.t = 0;
+      chalExpire();
       if (sp.kind === 'Free kick') offsideSnap(tk);
       else state.offs = null;
     }
@@ -415,7 +419,8 @@ function spStep(dt) {
       return;
     }
     // the ball crossed a touchline or goal line in flight: stop the set piece there and let normal play give the throw-in, goal kick, corner or goal
-    if (Math.abs(ball.pos.z) > FW + BR || Math.abs(ball.pos.x) > FL + BR) {
+    // (a throw-in starts just outside the touchline, so only the goal line counts for it)
+    if ((sp.kind !== 'Throw-in' && Math.abs(ball.pos.z) > FW + BR) || Math.abs(ball.pos.x) > FL + BR) {
       state.lastTouch = sp.tm;
       state.lastKicker = all[sp.tk];
       spEnd();

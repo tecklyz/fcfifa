@@ -203,7 +203,7 @@ function endMatch() {
   show('#endOv', true);
 }
 function pause(on) {
-  if (net.on) return;
+  if (net.on || !$('#subOv').hidden) return; // the substitutions screen pauses the match itself
   syncMent();
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   state.mode = on ? 'pause' : 'play';
@@ -220,6 +220,8 @@ function toMenu() {
   show('#subOv', false);
   state.subPrev = null;
   state.mode = 'menu';
+  state.replay = null;
+  show('#replayTag', false);
   comm.stop();
   for (const p of all) {
     p.off = false;

@@ -20,6 +20,7 @@ import {
   restart,
   sendOff,
   sfx,
+  shirtN,
   startFK,
   state,
   take,
@@ -149,6 +150,7 @@ function varDecide(v) {
       return;
     }
     const off = all[v.off];
+    if (off) state.fouls[off.team] = Math.max(0, state.fouls[off.team] - 1);
     if (v.card === 'yellow' && off) {
       state.yel[off.team] = Math.max(0, state.yel[off.team] - 1);
       off.yc = Math.max(0, (off.yc || 1) - 1);
@@ -156,7 +158,7 @@ function varDecide(v) {
       const E = (state.events || [])
         .slice()
         .reverse()
-        .find((e) => e.ty === 'y' && e.t === off.team && e.n === off.num && !e.dis);
+        .find((e) => e.ty === 'y' && e.t === off.team && e.n === shirtN(off.num) && !e.dis);
       if (E) E.dis = 'no foul';
     }
     banner('No penalty', 'VAR: no foul, the decision is overturned', '', 2);
@@ -193,7 +195,11 @@ function varDecide(v) {
             .slice()
             .reverse()
             .find(
-              (e) => (e.ty === 'y' || e.ty === '2y' || e.ty === 'r') && e.t === off.team && e.n === off.num && !e.dis,
+              (e) =>
+                (e.ty === 'y' || e.ty === '2y' || e.ty === 'r') &&
+                e.t === off.team &&
+                e.n === shirtN(off.num) &&
+                !e.dis,
             );
           if (E) E.dis = 'no foul';
         }

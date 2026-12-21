@@ -407,6 +407,7 @@ const music = {
         this.el = new Audio();
         this.el.preload = 'auto';
         this.el.addEventListener('ended', () => this.skip());
+        this.el.addEventListener('playing', () => (this.bad = 0));
         this.el.addEventListener('error', () => {
           if (++this.bad < this.tracks().length) this.skip();
         });
@@ -439,7 +440,6 @@ const music = {
     this.el.src = tr.url;
     this.el.volume = 0;
     this.nowName = tr.name;
-    this.bad = 0;
     if (this.wantTheme() && this.src === 'mine') {
       this.el.play().catch(() => {});
     }

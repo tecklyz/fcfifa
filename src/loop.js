@@ -37,8 +37,21 @@ placeFormation(0);
 ball.pos.set(0, BR, 0);
 setHud(false);
 let last = performance.now();
+// an error in one frame is logged once and the game carries on
+const seenErrors = new Set();
+function safely(fn, dt) {
+  try {
+    fn(dt);
+  } catch (e) {
+    const k = String(e && e.stack);
+    if (seenErrors.has(k)) return;
+    seenErrors.add(k);
+    console.error(e);
+  }
+}
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  requestAnimationFrame(loop);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // the first frame's time can be earlier than `last`
   last = now;
   try {
     sfx.crowdTick(dt);
@@ -49,10 +62,9 @@ function loop(now) {
   try {
     stamHud();
   } catch (e) {}
-  offVisTick(dt);
-  step(dt);
-  render(dt);
-  fadeStrokeTick(dt);
-  requestAnimationFrame(loop);
+  safely(offVisTick, dt);
+  safely(step, dt);
+  safely(render, dt);
+  safely(fadeStrokeTick, dt);
 }
 requestAnimationFrame(loop);

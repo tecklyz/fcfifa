@@ -199,6 +199,9 @@ function syncStatus(st) {
                 ? 'This device only'
                 : '';
 }
+// Firestore keeps waiting when it can't reach the database, so give up after a few seconds instead of blocking the game
+const timeLimit = (promise, ms = 4000) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 async function cloudPush() {
   if (!fb || !fbUser || !ACC) return;
   const data = {};
@@ -208,25 +211,28 @@ async function cloudPush() {
   }
   const t = Math.max(Date.now(), +lsGet('fcfifa-localT@' + ACC) || 0);
   try {
-    await fb.db.collection('users').doc(fbUser.uid).set({ u: ACC, t, data });
+    await timeLimit(fb.db.collection('users').doc(fbUser.uid).set({ u: ACC, t, data }));
     lsSet('fcfifa-cloudT@' + ACC, String(t));
-    lsSet('fcfifa-localT@' + ACC, String(t));
+    if ((+lsGet('fcfifa-localT@' + ACC) || 0) <= t) lsSet('fcfifa-localT@' + ACC, String(t)); // else something was saved during the upload
     syncStatus('saved');
   } catch (e) {
     syncStatus('error');
   }
 }
 // newest progress wins: if another device saved later, load that; if this device has newer progress, send it
+// returns true when other progress was loaded, false when this device was up to date, null when it couldn't check
 async function cloudPull() {
   if (!fb || !fbUser || !ACC) return false;
   syncStatus('loading');
   let doc;
   try {
-    doc = await fb.db.collection('users').doc(fbUser.uid).get();
+    doc = await timeLimit(fb.db.collection('users').doc(fbUser.uid).get(), 8000);
   } catch (e) {
     syncStatus('error');
-    return false;
+    return null;
   }
+  // a match started while waiting: loading other progress now would mix the two, so try again back at the menu
+  if (!fbUser || state.mode !== 'menu') return null;
   const d = doc.exists ? doc.data() : null,
     ct = d ? +d.t || 0 : 0,
     lt = +lsGet('fcfifa-localT@' + ACC) || 0,
@@ -249,6 +255,23 @@ async function cloudPull() {
   else syncStatus('saved');
   return false;
 }
+// nothing is sent online until the online save has been checked, so an out-of-date device can't overwrite newer progress
+async function cloudStart() {
+  if (!fbUser) return;
+  const user = fbUser,
+    changed = await cloudPull();
+  if (fbUser !== user) return;
+  if (changed === null) {
+    setTimeout(() => whenMenu(cloudStart), 15000);
+    return;
+  }
+  cloudOn = true;
+  const ct = lsGet('fcfifa-cloudT@' + ACC);
+  if (changed && sessionStorage.getItem('fcfifa-pulled') !== ct) {
+    sessionStorage.setItem('fcfifa-pulled', ct);
+    location.reload();
+  } else if ((+lsGet('fcfifa-localT@' + ACC) || 0) > (+ct || 0)) cloudPush();
+}
 function whenMenu(fn) {
   if (state.mode === 'menu' && $('#loginOv').hidden) fn();
   else setTimeout(() => whenMenu(fn), 1500);
@@ -261,18 +284,9 @@ if (ACC)
     }
     f.auth.onAuthStateChanged((user) => {
       if (user && user.email === userEmail(ACC)) {
+        const first = !fbUser;
         fbUser = user;
-        cloudOn = true;
-        whenMenu(async () => {
-          const changed = await cloudPull();
-          if (changed) {
-            const ct = lsGet('fcfifa-cloudT@' + ACC);
-            if (sessionStorage.getItem('fcfifa-pulled') !== ct) {
-              sessionStorage.setItem('fcfifa-pulled', ct);
-              location.reload();
-            }
-          }
-        });
+        if (first) whenMenu(cloudStart);
       } else {
         fbUser = null;
         cloudOn = false;
@@ -306,6 +320,11 @@ async function loginTry(create) {
   const f = await fbReady;
   if (!f) {
     loginLocal(create, u, pw);
+    return;
+  }
+  // accounts made on this device before online accounts existed can have shorter passwords or other letters
+  if (!create && (pw.length < 6 || !okUser(u)) && accts()[u] === pwHash(u, pw)) {
+    loginLocal(false, u, pw);
     return;
   }
   if (!okUser(u)) {
@@ -376,9 +395,13 @@ function setAcctBar() {
     bar.innerHTML = `<span>👤 <b>${esc(ACC)}</b>${isAdmin() ? ' <em>Admin</em>' : ''} <small id="syncTag"></small></span><button class="ibtn" type="button" id="logoutBtn">Log out</button>`;
     syncStatus(syncState);
     $('#logoutBtn').onclick = async () => {
+      const b = $('#logoutBtn');
+      b.disabled = true;
+      b.textContent = 'Logging out…';
       clearTimeout(cloudTimer);
       try {
-        if (cloudOn) await cloudPush();
+        // only send when something here is newer, so logging out can't replace progress made on another device
+        if (cloudOn && (+lsGet('fcfifa-localT@' + ACC) || 0) > (+lsGet('fcfifa-cloudT@' + ACC) || 0)) await cloudPush();
       } catch (e) {}
       try {
         if (fb) await fb.auth.signOut();
@@ -405,7 +428,7 @@ async function fbNamesPush() {
   if (!fb || !fbUser || !isAdmin()) return;
   const t = Math.max(Date.now(), +lsGet('fcfifa-names-t') || 0);
   try {
-    await fb.db.collection('shared').doc('names').set({ names: pnames, skills: pskills, t });
+    await timeLimit(fb.db.collection('shared').doc('names').set({ names: pnames, skills: pskills, t }), 8000);
     lsSet('fcfifa-names-t', String(t));
     setRemoteNames({ n: JSON.parse(JSON.stringify(pnames)), s: JSON.parse(JSON.stringify(pskills)), t });
     setNamesFile({ t, n: namesCount(pnames) });

@@ -2,6 +2,34 @@
 
 A 3D football game that runs in the browser, built with Three.js, PeerJS and Vite.
 
+## What you can play
+
+- **Quick match** against the AI, or straight to a penalty shootout
+- **World Cup, Champions League and League**, with tables, knockouts and top scorers
+- **My Club and Draft**: pick a starter club, open cards, train and upgrade players
+- **Head to Head**: climb the divisions against other players online, or the AI if nobody is found
+- **Friend rooms**: share a code or link and play each other
+
+## Controls
+
+| Key | What it does |
+| --- | --- |
+| `WASD` / arrows | Move |
+| `Shift` | Sprint |
+| `J` / `Space` | Pass, or tackle when defending |
+| `K` (hold) | Shoot; hold up or down to pick a corner |
+| `E` | Lob pass |
+| `Q` | Skill move |
+| `Z` | Slide tackle |
+| `L` | Switch player |
+| `R` | Goalkeeper rush |
+| `B` | Substitutions |
+| `C` | VAR challenge |
+| `P` / `Esc` | Pause |
+| `H` | Hide or show the on-screen buttons |
+
+For penalties and free kicks, drag a line from the ball toward the goal. Touch screens get a thumb stick and buttons.
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
@@ -33,6 +61,17 @@ npm run preview  # try the finished site locally
 because some of them run setup code that needs earlier ones. Add a new module there, after the ones it needs at startup.
 
 Only the module that declares a `let` variable can assign it. Other modules call its setter, such as `setD(value)`.
+
+## Accounts and online saves
+
+Progress is saved in the browser. Players who log in also get it saved online with Firebase; without Firebase, accounts
+stay on the device. The Firebase project needs:
+
+1. **Authentication**: Email/Password turned on, and the site's address in the authorized domains
+2. **Firestore Database**: created, with rules that let players read and write only their own `users/{uid}` document,
+   let everyone read `shared/names`, and let only the admin account write it
+
+Online matches connect the two players directly through PeerJS. One player's browser runs the match and the other follows it.
 
 ## Deploy
 

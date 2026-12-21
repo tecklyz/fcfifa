@@ -18,6 +18,7 @@ import {
   challenge,
   chosenSub,
   clamp,
+  clipNow,
   comm,
   commApply,
   ctrl,
@@ -105,6 +106,8 @@ function netSend(force) {
                   : 0,
         r2(p.trick ? p.trick.t : 0),
         trickCode(p.trick),
+        r2(Math.max(0, p.fallT || 0)),
+        r2(Math.max(0, p.throwAnim || 0)),
       ]),
       B: [r2(ball.pos.x), r2(ball.pos.y), r2(ball.pos.z), r2(ball.vel.x), r2(ball.vel.y), r2(ball.vel.z)],
       o: ball.owner ? all.indexOf(ball.owner) : -1,
@@ -246,7 +249,7 @@ function netReadInput() {
       }
     const sh = inp.shot,
       so = state.so;
-    if (sh && typeof sh === 'object' && Number(sh.n) > (net.shotN || 0)) {
+    if (state.mode !== 'subc' && sh && typeof sh === 'object' && Number(sh.n) > (net.shotN || 0)) {
       net.shotN = Number(sh.n);
       const spx = state.sp;
       if (
@@ -379,6 +382,43 @@ function netFollow(dt) {
   netSend(false);
   if (now - net.lastRecv > 8000) netAbort('Lost connection to your opponent.');
 }
+// the summary comes from the opponent's computer and is shown as HTML, so keep only the expected fields as plain numbers and text
+function cleanSummary(ms) {
+  const o = (v) => (v && typeof v === 'object' ? v : {}),
+    int = (v, hi) => clamp(Math.floor(Number(v)) || 0, 0, hi),
+    txt = (v, n = 40) => (typeof v === 'string' ? v.slice(0, n) : ''),
+    pm = o(ms.pm);
+  return {
+    pm: {
+      t: pm.t === 1 ? 1 : 0,
+      abbr: txt(pm.abbr, 4),
+      n: int(pm.n, 99),
+      nm: txt(pm.nm),
+      role: txt(pm.role, 3),
+      rating: clamp(Number(pm.rating) || 0, 0, 10),
+      line: txt(pm.line, 160),
+    },
+    ev: (Array.isArray(ms.ev) ? ms.ev : []).slice(0, 40).map((x) => {
+      const e = o(x);
+      return {
+        t: e.t === 1 ? 1 : 0,
+        ty: txt(e.ty, 4),
+        m: int(e.m, 130),
+        n: int(e.n, 99),
+        nm: txt(e.nm),
+        kind: txt(e.kind, 10),
+        as: e.as && typeof e.as === 'object' ? { n: int(e.as.n, 99), nm: txt(e.as.nm) } : null,
+        hand: !!e.hand,
+        dive: !!e.dive,
+        dis: e.dis === true ? 'overturned' : txt(e.dis),
+        on: int(e.on, 99),
+        onNm: txt(e.onNm),
+        off: int(e.off, 99),
+        offNm: txt(e.offNm),
+      };
+    }),
+  };
+}
 function applyState(st) {
   const num = (v) => {
     const n = Number(v);
@@ -417,6 +457,8 @@ function applyState(st) {
           : null;
       if (v[13] > 0) p.header = v[13];
       p.trickT = v[15] > 0 ? Math.min(3, v[15]) : 0;
+      p.fallT = v[17] > 0 ? Math.min(1.6, v[17]) : 0;
+      p.throwAnim = v[18] > 0 ? Math.min(0.3, v[18]) : 0;
       p.trickB = [0, 1, 2, 3, 4].includes(v[16]) ? v[16] : 0;
     });
   if (Array.isArray(st.B) && st.B.length === 6) {
@@ -445,6 +487,7 @@ function applyState(st) {
     }
   }
   state.clock = num(st.t);
+  const celebrating = state.goalTimer > 0;
   state.goalTimer = num(st.g);
   state.kickoffNext = st.kn === 0 ? 0 : 1;
   state.lastKicker = P(st.lk);
@@ -470,11 +513,23 @@ function applyState(st) {
       clamp(num(bn.d) || 1.6, 0.5, 4),
     );
   }
+  if (Array.isArray(st.sh)) state.shots = [num(st.sh[0]), num(st.sh[1])];
+  if (Array.isArray(st.po)) state.poss = [num(st.po[0]), num(st.po[1])];
+  if (Array.isArray(st.pe) && st.pe.length === 2) state.pens = [Math.floor(num(st.pe[0])), Math.floor(num(st.pe[1]))];
   // half-time and shootout phases follow the host
+  for (const [m, ui] of [
+    ['fk', fkShowUI],
+    ['sp', spShowUI],
+  ])
+    if (state.mode === m && st.m !== m && st.m !== 'subc') {
+      state.mode = 'play';
+      ui(false);
+    }
   if (state.mode === 'replay' && st.m !== 'replay' && !(state.replay && state.replay.review)) endReplay();
   if (state.mode === 'var' && st.m !== 'var') state.mode = 'play';
   if (st.m === 'var' && state.mode === 'play') {
     state.mode = 'var';
+    if (celebrating) clipNow(); // goal challenged straight away: the host saves its clip now, so keep the lists the same
     state.charge = -1;
     $('#power').hidden = true;
   }
@@ -576,9 +631,9 @@ function applyState(st) {
       p.stam = clamp(num(st.sm[i]) / 100, 0, 1);
     });
   if (st.ms && typeof st.ms === 'object' && st.ms.pm && !state.summary) {
-    state.summary = st.ms;
+    state.summary = cleanSummary(st.ms);
     try {
-      renderSummary(st.ms);
+      renderSummary(state.summary);
     } catch (e) {}
   }
   if (Array.isArray(st.cm)) commApply(st.cm);
@@ -619,10 +674,6 @@ function applyState(st) {
       if ((q.dv === -1 || q.dv === 0 || q.dv === 1) && !kp.dive) kp.dive = { s: q.dv, t: num(q.dt) };
     }
   }
-  if (st.m === 'play' && state.mode === 'fk') {
-    state.mode = 'play';
-    fkShowUI(false);
-  }
   if (st.m === 'sp' && st.sp && typeof st.sp === 'object' && (state.mode === 'play' || state.mode === 'sp')) {
     const q = st.sp;
     if (state.mode !== 'sp') {
@@ -650,14 +701,7 @@ function applyState(st) {
     }
     if (Number.isInteger(q.tk) && q.tk >= 0 && q.tk < all.length) sp.tk = q.tk;
   }
-  if (st.m === 'play' && state.mode === 'sp') {
-    state.mode = 'play';
-    spShowUI(false);
-  }
-  if (Array.isArray(st.pe) && st.pe.length === 2) state.pens = [Math.floor(num(st.pe[0])), Math.floor(num(st.pe[1]))];
   if (st.m === 'end' && state.mode !== 'end') {
-    if (Array.isArray(st.sh)) state.shots = [num(st.sh[0]), num(st.sh[1])];
-    if (Array.isArray(st.po)) state.poss = [num(st.po[0]), num(st.po[1])];
     endMatch();
   }
 }

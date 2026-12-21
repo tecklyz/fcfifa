@@ -3,6 +3,7 @@ import {
   $,
   BR,
   FL,
+  FW,
   SPOT,
   camera,
   canvas,
@@ -163,7 +164,11 @@ function submitStroke(st) {
         .lerp(b.P, f)
         .addScaledVector(off, 1 - u);
     P.addScaledVector(GA, u * GL - P.clone().sub(G0).dot(GA));
-    P.y = Math.max(BR, P.y);
+    // a line drawn near the edge of the screen can point almost past the goal, kilometres away: keep it near the pitch
+    // (the same limits as shots received online), or the ball would never arrive
+    P.x = clamp(P.x, -FL - 2, FL + 2);
+    P.y = clamp(P.y, BR, 9);
+    P.z = fkm ? clamp(P.z, -FW, FW) : clamp(P.z, -16, 16);
     pts.push(P);
   }
   for (let r = 0; r < 2; r++)

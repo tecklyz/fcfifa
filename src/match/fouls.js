@@ -11,6 +11,7 @@ import {
   all,
   ball,
   banner,
+  chalExpire,
   clamp,
   clearTricks,
   commEv,
@@ -153,6 +154,8 @@ function startFK(tm, x, z, pen) {
   const T = teams[tm],
     Dt = teams[1 - tm];
   state.mode = 'fk';
+  state.assistFor = null;
+  state.passFrom = null;
   state.charge = -1;
   $('#power').hidden = true;
   state.offs = null;
@@ -288,7 +291,7 @@ function fkDive(sd) {
     sendEv('g', sd);
     return;
   }
-  fk.dv = sd;
+  fk.dv = sd * fk.dir; // left and right as seen on screen: the view is turned round when they attack the other way
   fk.dvSet = true;
 }
 function aiFK(fk) {
@@ -386,6 +389,7 @@ function fkStrike() {
     sh = all[fk.sh],
     kp = all[fk.kp];
   let pts = fk.shot.pts;
+  chalExpire();
   sh.kickAnim = 0.28;
   sh.vel.set(0, 0, 0);
   sfx.kick(clamp((fk.shot.v - 10) / 24, 0.2, 1));
@@ -484,6 +488,7 @@ function fkResolve() {
   if (out === 'goal') {
     ball.vel.copy(d).multiplyScalar(v * 0.55);
     ball.pos.x = fk.gx + dir * 0.3;
+    ball.netIn = true;
     state.goalKind = fk.pen ? 'pen' : 'fk';
     goal(fk.tm);
     return;

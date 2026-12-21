@@ -110,7 +110,7 @@ function renderH2H() {
     ${
       mine
         ? `<button type="button" class="btn h2hFind" id="h2hGo">Find match</button>
-      <p class="sub" style="text-align:center;margin:6px 0 0">You play with your own club (${esc(clubOf(mine).name)}). 2-minute matches. If no other player is found in 5 seconds you play the AI, and AI clubs get stronger as you climb.</p>`
+      <p class="sub" style="text-align:center;margin:6px 0 0">You play with your own club (${esc(clubOf(mine).name)}). 2-minute matches. Against another player both clubs use their standard squads and ratings, so it's a fair match; against the AI you use your own lineup, draft cards and upgrades. If no other player is found in 5 seconds you play the AI, and AI clubs get stronger as you climb.</p>`
         : `<p class="clubMsg">Pick your starter club in My Club first: Head to Head is played with your own club.</p><button type="button" class="btn" id="h2hClub">Go to My Club</button>`
     }
     <div class="h2hCols"><div><h3>Recent matches</h3>${rec ? `<ul class="h2hRec">${rec}</ul>` : '<p class="sub">No matches yet.</p>'}</div>
@@ -242,14 +242,47 @@ function h2hStopSearch(keep) {
 function h2hSaveState() {
   return { pick: [pickIdx[0], pickIdx[1]], form: [formIdx[0], formIdx[1]], diff: state.diff, len: state.matchLen };
 }
+let h2hPending = null; // connected to an opponent, but their game hasn't answered yet
+function h2hDropLink(P = h2hPending) {
+  if (!P || P !== h2hPending) return false;
+  h2hPending = null;
+  clearTimeout(P.timer);
+  P.L.leave();
+  h2hRestore(h2hPlaying);
+  h2hPlaying = null;
+  show('#searchOv', false);
+  return true;
+}
+// closing or reloading the page during an online match counts as leaving it, the same as quitting
+addEventListener('pagehide', () => {
+  const P = h2hPlaying;
+  if (!P || !P.online || P.done || !net.on || state.mode === 'end') return;
+  P.done = true;
+  const gf = state.score[net.me];
+  h2hApply('L', gf, Math.max(state.score[1 - net.me], gf + 1), P.opp + ' (you left)', true);
+});
 function h2hLink(conn, peer, host) {
-  if (!h2hS || net.on) return;
+  if (!h2hS || net.on) {
+    try {
+      conn.close();
+    } catch (e) {}
+    return;
+  }
   h2hStopSearch(peer);
   h2hPlaying = { online: true, saved: h2hSaveState(), opp: 'Online player' };
   pickIdx[0] = clubIdx(draftInv.myClub);
   state.matchLen = 120;
   const L = makeLink(conn, peer);
-  L.onHello = (h) => beginRoomMatch(L, host, Object.assign({}, h, { len: 120 }));
+  $('#searchMsg').textContent = 'Opponent found. Starting the match…';
+  show('#searchOv', true);
+  // the opponent can vanish before the match starts: then play the AI instead of waiting forever
+  const P = (h2hPending = { L, timer: setTimeout(() => h2hDropLink(P) && h2hStartAI(), 4000) });
+  L.onHello = (h) => {
+    if (h2hPending !== P) return;
+    h2hPending = null;
+    clearTimeout(P.timer);
+    beginRoomMatch(L, host, Object.assign({}, h, { len: 120 }));
+  };
   L.presence(helloMsg());
 }
 function h2hStartAI() {
@@ -376,4 +409,4 @@ export function setH2hPlaying(v) {
   return (h2hPlaying = v);
 }
 
-export { h2hApply, h2hFinish, h2hPlaying, h2hQuit, h2hRecord, h2hRestore, h2hS, h2hStopSearch, openH2H };
+export { h2hApply, h2hDropLink, h2hFinish, h2hPlaying, h2hQuit, h2hRecord, h2hRestore, h2hS, h2hStopSearch, openH2H };

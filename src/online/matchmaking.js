@@ -16,6 +16,7 @@ import {
   ctrls,
   formIdx,
   h2hApply,
+  h2hDropLink,
   h2hPlaying,
   h2hRestore,
   h2hS,
@@ -39,6 +40,7 @@ import {
   soShowUI,
   startMatch,
   state,
+  statsReset,
   stopRoom,
   striker,
   tagOf,
@@ -117,7 +119,7 @@ function stopSearch(msg) {
   toHome(msg);
 }
 $('#cancelSearch').onclick = () => {
-  if (h2hS) {
+  if (h2hS || h2hDropLink()) {
     h2hStopSearch();
     openH2H();
     return;
@@ -228,6 +230,10 @@ async function beginMatch(me, partner) {
   else startGuest();
 }
 function restoreSaved() {
+  if (net.savedLen) {
+    state.matchLen = net.savedLen;
+    net.savedLen = null;
+  }
   if (net.savedPick) {
     pickIdx[0] = net.savedPick[0];
     pickIdx[1] = net.savedPick[1];
@@ -255,13 +261,15 @@ function startGuest() {
   setD(DIFF.normal);
   comm.stop();
   comm.seen = 0;
-  state.summary = null;
+  statsReset();
   renderSummary(null);
   restoreSquads();
   state.subApplied = 0;
   state.subsLeft = [5, 5];
   Object.assign(state, {
     mode: 'play',
+    pensOnly: false,
+    replay: null,
     score: [0, 0],
     clock: 0,
     goalTimer: 0,

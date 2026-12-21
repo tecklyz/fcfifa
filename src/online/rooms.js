@@ -224,6 +224,7 @@ function beginRoomMatch(L, host, h) {
   net.savedForm = [formIdx[0], formIdx[1]];
   net.savedMent = [ment[0], ment[1]];
   net.savedStad = stadium;
+  net.savedLen = state.matchLen;
   if (!host && STADIUMS.some((x) => x.id === h.st)) applyStadium(h.st);
   const theirM = clamp(Math.floor(+h.mt), 0, 4) || (+h.mt === 0 ? 0 : 2),
     myM = ment[0];
@@ -255,7 +256,8 @@ function beginRoomMatch(L, host, h) {
   });
   human[1] = true;
   net.unsubGame = L.onPeers((ch) => {
-    if (state.mode !== 'menu' && state.mode !== 'end' && ch.left.some((p) => p.peer === net.partner))
+    const review = state.replay && state.replay.review; // watching a goal after full time
+    if (!review && state.mode !== 'menu' && state.mode !== 'end' && ch.left.some((p) => p.peer === net.partner))
       netAbort('Your friend left the match.', performance.now() - net.lastRecv < 3000);
   }); // data right up to the close = they left; silence first = the connection died
   setMatchup(false);

@@ -45,6 +45,11 @@ function chalTarget(ti) {
     return { kind: 'chk', src: B };
   return null;
 }
+// once the kick is taken, the foul or offside it was given for can't be challenged any more
+function chalExpire() {
+  if (state.lastFoul) state.lastFoul.done = true;
+  if (state.lastOff) state.lastOff.done = true;
+}
 function challenge(ti) {
   if (
     state.pensOnly ||
@@ -135,12 +140,13 @@ function varLate() {
   const h = varHalf(),
     due = h === 0 ? state.matchLen * 0.5 * 0.82 : state.matchLen * 0.92;
   if (state.clock < due) return;
-  const o = ball.owner,
-    tm = o ? o.team : (state.lastTouch ?? 0);
+  const o = ball.owner;
+  if (!o) return; // never stop a pass or shot in the air
+  const tm = o.team;
   varUse();
-  state.varPending = { kind: 'chk', tm, ball: ball.pos.clone(), owner: o ? all.indexOf(o) : -1 };
+  state.varPending = { kind: 'chk', tm, ball: ball.pos.clone(), owner: all.indexOf(o) };
   ball.owner = null;
   startVAR(0);
 }
 
-export { chalTeam, challenge, varLabel, varLate };
+export { chalExpire, chalTeam, challenge, varLabel, varLate };

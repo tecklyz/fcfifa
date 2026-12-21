@@ -15,7 +15,6 @@ import {
   esc,
   fullOvr,
   nmOf,
-  ovrBase,
   posOf,
   roleOfNum,
   sfx,
@@ -80,7 +79,7 @@ function drPool(pg) {
     L = [];
   for (const a of codes)
     for (let n = 1; n <= 16; n++) {
-      const o = ovrBase(a, n);
+      const o = fullOvr(a, n);
       if (o < 118 || o > 129) continue;
       const r = roleOfNum(a, n);
       if (P.role && !(r === P.role || (P.role === 'DEF' && r === 'GK'))) continue;

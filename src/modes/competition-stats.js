@@ -14,7 +14,7 @@ function psPick(c, W, ex) {
   for (const k in W) {
     const n = +k;
     if (n === ex) continue;
-    const w = W[k] * (1 + (ovrFor(c, n) - 110) / 8);
+    const w = W[k] * Math.max(0.1, 1 + (ovrFor(c, n) - 110) / 8); // starter clubs are rated below 110
     E.push([n, w]);
     tot += w;
   }

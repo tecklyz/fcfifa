@@ -75,7 +75,7 @@ const namesCount = (N) => Object.values(N).reduce((s2, m) => s2 + Object.keys(m 
 function applyNames() {
   const L = localNames();
   let use = L;
-  if (remoteNames && (remoteNames.t > L.t || !namesCount(L.n))) use = remoteNames;
+  if (remoteNames && (remoteNames.t > L.t || (!L.t && !namesCount(L.n)))) use = remoteNames;
   pnames = JSON.parse(JSON.stringify(use.n));
   setPskills(JSON.parse(JSON.stringify(use.s)));
   if (use === remoteNames && isAdmin()) {
