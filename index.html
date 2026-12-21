@@ -1,0 +1,312 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FC Fifa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/src/styles/main.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud" id="board">
+  <span class="sw" style="background:var(--home)"></span>
+  <span class="tm"><span id="homeAb">RMA</span><span class="rc" id="rc0"></span></span><span class="sc" id="score">0 – 0</span><span class="tm"><span class="rc" id="rc1"></span><span id="awayAb">BAR</span></span>
+  <span class="sw" style="background:var(--away)"></span>
+  <span class="clk" id="clock">0'</span>
+</div>
+<div class="hud" id="aggTag" hidden></div>
+<div class="hud" id="ctrlTag">Controlling <b id="ctrlNum">#9</b><em id="ctrlOvr"></em><i id="stam" title="Stamina"><i></i></i><span id="netTag"></span></div>
+<div class="hud" id="tools">
+  <button class="ibtn" id="subBtn" type="button" title="Open the bench and make a substitution">Sub (B) · 5</button>
+  <button class="ibtn" id="varBtn" type="button" title="Challenge the last decision with VAR">VAR (C) · 1</button>
+  <button class="ibtn" id="muteBtn" type="button">Sound on</button>
+  <button class="ibtn" id="pauseBtn" type="button">Pause</button>
+</div>
+<canvas class="hud" id="radar" width="300" height="194"></canvas>
+<div class="hud" id="power" hidden><em>Power · release in the dashed zone</em><i id="powerFill"></i><s></s></div>
+<div class="hud" id="banner"></div>
+<div class="hud" id="replayTag" hidden><i></i>Replay<span></span></div>
+<div class="hud" id="keysHud" aria-hidden="true" hidden></div>
+<canvas id="drawCv"></canvas>
+<div class="hud" id="soPanel" hidden>
+  <div class="soRow"><b id="soA0">RMA</b><span class="pd" id="soD0"></span></div>
+  <div class="soRow"><b id="soA1">BAR</b><span class="pd" id="soD1"></span></div>
+</div>
+<div class="hud" id="soMsg" role="status" hidden></div>
+<div class="hud" id="koMsg" role="status" hidden>Kick-off: you have to pass it back to a teammate first. Press J or tap Pass.</div>
+<div class="hud" id="gkMsg" role="status" hidden>Your keeper has the ball. Drag a line or tap where you want it kicked · J throw · E or K dropkick</div>
+<div id="soDive" hidden>
+  <button type="button" data-s="-1" aria-pressed="false">‹ Dive left</button>
+  <button type="button" data-s="0" aria-pressed="false">Stay</button>
+  <button type="button" data-s="1" aria-pressed="false">Dive right ›</button>
+</div>
+
+<div id="touch" hidden>
+  <div id="joyZone"><div id="joy"><span class="jt">Move</span><span class="jk w">W</span><span class="jk a">A</span><span class="jk s">S</span><span class="jk d">D</span><div id="knob"></div></div></div>
+  <div id="pads" data-side="att">
+    <span id="padTag">Attack</span>
+    <button type="button" class="pb big p1 att" data-act="shoot" data-k="KeyK"><b>Shoot</b><small>(K)</small></button>
+    <button type="button" class="pb p2 att" data-act="pass" data-k="KeyJ Space"><b>Pass</b><small>(J)</small></button>
+    <button type="button" class="pb p3 att" id="skillBtn" data-act="skill" data-k="KeyQ"><b>Stepover</b><small>(Q)</small></button>
+    <button type="button" class="pb p4 att" data-act="lob" data-k="KeyE"><b>Lob</b><small>(E)</small></button>
+    <button type="button" class="pb big p1 def" data-act="pass" data-k="KeyJ Space"><b>Tackle</b><small>(J)</small></button>
+    <button type="button" class="pb p2 def" data-act="slide" data-k="KeyZ"><b>Slide</b><small>(Z)</small></button>
+    <button type="button" class="pb p3 def" data-act="switch" data-k="KeyL"><b>Switch</b><small>(L)</small></button>
+    <button type="button" class="pb p4 def" data-act="rush" data-k="KeyR"><b>GK Rush</b><small>(R)</small></button>
+    <button type="button" class="pb huge p0" data-act="sprint" data-k="ShiftLeft ShiftRight"><b>Sprint</b><small>(Shift)</small></button>
+  </div>
+</div>
+
+<div class="ov" id="menu">
+  <div class="card">
+    <div class="kick">Night league · 11 v 11</div>
+    <h1>FC <span>Fifa</span></h1>
+    <p class="homeNote" id="homeNote" role="status" hidden></p>
+    <div class="modes" id="modePick">
+      <p class="sub">Full eleven-a-side under the lights. Pick your formation and play.</p>
+      <button class="mode fcBtn" type="button" data-mode="fc"><b>Football Centre</b><span>Play vs AI, League, Champions League, World Cup and Penalty shootout.</span></button>
+      <button class="mode" type="button" data-mode="club"><b>My Club</b><span>Your squad as player cards on the pitch: swap players around, change the formation and see every player's OVR and stats.</span></button>
+      <button class="mode" type="button" data-mode="draft"><b>Draft</b><span>Spend draft tokens to pull random player cards (OVR 118 to 129) and add them to your club.</span></button>
+      <button class="mode" type="button" data-mode="pvp"><b>Play a friend</b><span>Create a room and send your friend the code, or join their room with a code. Each of you picks your own club.</span></button>
+      <div class="fcHead"><button class="ibtn" type="button" id="fcBack">‹ Back</button><h3>Football Centre</h3></div>
+      <button class="mode fcItem" type="button" data-mode="h2h"><b>Head to Head</b><span>Ranked 2-minute matches with your own club. Climb from Amateur to FC Champion; if no other player turns up in 5 seconds you play the AI.</span></button>
+      <button class="mode fcItem" type="button" data-mode="ai"><b>Play vs AI</b><span>Pick both clubs and take on the computer.</span></button>
+      <button class="mode fcItem" type="button" data-mode="lg"><b>League</b><span>A full season against the other 12 clubs, home and away, with a league table and a top scorers list.</span></button>
+      <button class="mode fcItem" type="button" data-mode="ucl"><b>Champions League</b><span>Pick one of 36 clubs: an eight-match league phase, then the knockouts all the way to the final.</span></button>
+      <button class="mode fcItem" type="button" data-mode="wc"><b>World Cup</b><span>Pick one of 48 nations and take them through the group stage, the round of 32 and the knockouts to the final.</span></button>
+      <button class="mode fcItem" type="button" data-mode="pens"><b>Penalty shootout</b><span>Skip the match and go straight to spot kicks against the AI. Draw your shots, pick your keeper's dives.</span></button>
+      <div class="acct" id="acctBar"></div>
+      <p class="verTag" id="verTag">FC Fifa version <b>2026-12-21 · online v1</b></p>
+      <button class="ibtn" id="namesBtn" type="button" style="justify-self:start">Edit player names</button>
+      <div class="music" id="commBox">
+        <div class="row"><span class="lbl">Commentary</span>
+          <div class="seg" id="commSeg">
+            <button type="button" data-v="off" aria-pressed="false">Off</button>
+            <button type="button" data-v="voice" aria-pressed="true">Voice + subtitles</button>
+            <button type="button" data-v="subs" aria-pressed="false">Subtitles only</button>
+          </div></div>
+        <label>Commentary volume<input type="range" id="commVol" min="0" max="100" step="1"></label>
+        <p class="hint" id="commNote" hidden>This browser can't speak, so you'll get subtitles only.</p>
+        <p class="hint">The voice comes from your device, so it sounds different on a phone, a Mac or Windows.</p>
+      </div>
+      <div class="music" id="musicBox">
+        <div class="row"><span class="lbl">Menu music</span>
+          <div class="seg" id="musSrc">
+            <button type="button" data-v="off" aria-pressed="false">Off</button>
+            <button type="button" data-v="built" aria-pressed="true">FC Fifa themes</button>
+            <button type="button" data-v="mine" aria-pressed="false">My music</button>
+          </div></div>
+        <div class="vols">
+          <label>Music volume<input type="range" id="musVol" min="0" max="100" step="1"></label>
+          <label>Crowd volume<input type="range" id="crowdVol" min="0" max="100" step="1"></label>
+        </div>
+        <div id="mineBox" hidden>
+          <div class="btns">
+            <button class="ibtn" id="musAdd" type="button">Add MP3s</button>
+            <button class="ibtn" id="musSkip" type="button">Next song</button>
+          </div>
+          <input type="file" id="musFile" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple hidden>
+          <ul id="musList"></ul>
+          <p class="hint">Songs you add are saved in this browser. To give every player the same songs, put the MP3s in a <b>music</b> folder next to the game on GitHub, with a <b>playlist.json</b> file listing their names.</p>
+        </div>
+        <p class="nowp" id="nowPlaying"></p>
+      </div>
+    </div>
+    <div id="setup" hidden>
+      <button class="back" id="backBtn" type="button">‹ Change mode</button>
+      <p class="sub" id="setupSub"></p>
+      <div class="pick" id="pick">
+        <div class="side" data-side="0">
+          <span class="lbl">Your club</span>
+          <canvas class="shirt" width="240" height="220"></canvas>
+          <div class="cyc"><button type="button" class="arw" data-d="-1" aria-label="Previous club for you">‹</button><b class="nm"></b><button type="button" class="arw" data-d="1" aria-label="Next club for you">›</button></div>
+          <div class="dots"></div>
+        </div>
+        <span class="vsBig">vs</span>
+        <div class="side" data-side="1">
+          <span class="lbl">Opponent</span>
+          <canvas class="shirt" width="240" height="220"></canvas>
+          <div class="cyc"><button type="button" class="arw" data-d="-1" aria-label="Previous opponent">‹</button><b class="nm"></b><button type="button" class="arw" data-d="1" aria-label="Next opponent">›</button></div>
+          <div class="dots"></div>
+        </div>
+      </div>
+      <p class="kitNote" id="kitNote"></p>
+      <div class="row" id="formRowMe"><span class="lbl">Your formation</span><div class="seg fm" id="formSeg0"></div></div>
+      <div class="row" id="formRowOpp"><span class="lbl">Opponent formation</span><div class="seg fm" id="formSeg1"></div></div>
+      <div class="row" id="mentRowMe"><span class="lbl">Your mentality</span><div class="seg ment" id="mentSeg0"></div></div>
+      <div class="row" id="mentRowOpp"><span class="lbl">Opponent mentality</span><div class="seg ment" id="mentSeg1"></div></div>
+      <canvas id="formPrev" width="560" height="362" role="img" aria-label="Formation preview"></canvas>
+      <div class="row" id="diffRow"><span class="lbl">Difficulty</span>
+        <div class="seg" id="diffSeg">
+          <button type="button" data-v="easy" aria-pressed="false">Sunday league</button>
+          <button type="button" data-v="normal" aria-pressed="true">Semi-pro</button>
+          <button type="button" data-v="hard" aria-pressed="false">Champions</button>
+        </div></div>
+      <div class="row" id="lenRow"><span class="lbl">Match length</span>
+        <div class="seg" id="lenSeg">
+          <button type="button" data-v="120" aria-pressed="false">2 min</button>
+          <button type="button" data-v="240" aria-pressed="true">4 min</button>
+          <button type="button" data-v="420" aria-pressed="false">7 min</button>
+        </div></div>
+      <div class="row" id="offRow"><span class="lbl">Offside</span>
+        <div class="seg" id="offSeg">
+          <button type="button" data-v="on" aria-pressed="true">On</button>
+          <button type="button" data-v="off" aria-pressed="false">Off</button>
+        </div></div>
+      <div class="row" id="stadRow"><span class="lbl">Stadium</span><div class="stad" id="stadSeg"></div></div>
+      <button class="btn" id="startBtn" type="button">Kick off</button>
+      <div class="row" id="roomRow" hidden>
+        <button class="btn" id="createRoomBtn" type="button">Create room</button>
+        <span class="lbl">or join your friend's room</span>
+        <div class="joinRow"><input id="roomCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="CODE" aria-label="Room code"><button class="ibtn" id="joinRoomBtn" type="button">Join</button></div>
+      </div>
+    </div>
+    <dl class="keys">
+      <dt><kbd>WASD</kbd> / <kbd>↑↓←→</kbd></dt><dd>Move (touch: left thumb stick)</dd>
+      <dt><kbd>Shift</kbd></dt><dd>Sprint</dd>
+      <dt><kbd>J</kbd> / <kbd>Space</kbd></dt><dd>Pass toward where you aim · tackle when defending</dd>
+      <dt><kbd>E</kbd></dt><dd>Lob pass: chip it over defenders to a teammate further up</dd>
+      <dt><kbd>R</kbd></dt><dd>Goalkeeper rush: press once and your keeper keeps charging out until he wins the ball or it is cleared</dd>
+      <dt>Keeper ball</dt><dd>When your keeper holds it, drag a line or tap where you want it kicked, or press J to throw and E or K to dropkick</dd>
+      <dt><kbd>K</kbd> hold</dt><dd>Shoot. Hold up or down to pick a corner. Too much power sails over the bar</dd>
+      <dt><kbd>Q</kbd></dt><dd>Skill move: every player has his own (stepover, roulette, elastico, ball roll, heel to heel or fake shot). The Q button shows which one. Change any player's move in Edit player names</dd>
+      <dt><kbd>Z</kbd></dt><dd>Slide tackle: lunge along the ground to knock the ball off an opponent. Miss and you are down for a moment</dd>
+      <dt>Fouls</dt><dd>Tackles from behind, or that take the man and not the ball, give away fouls and cards. A foul near goal gives a free kick: drag a line from the ball to bend it round the wall</dd>
+      <dt><kbd>B</kbd></dt><dd>Substitutions: opens the bench. Pick who comes off (the bars show how tired each player is) and who comes on (5 per match). The bar next to Controlling shows how much energy your player has left</dd>
+      <dt><kbd>C</kbd></dt><dd>VAR challenge: right after a goal against you, a foul or penalty given against you, an offside against you, or losing the ball in their box (to claim a penalty). One per half, and you keep it if the decision is overturned</dd>
+      <dt>Offside</dt><dd>If a teammate is past the last defender when you pass, and he then touches the ball, it's offside and the other team gets a free kick. The blue line shows the last defender, the red line where your player was. You can turn it off in match setup</dd>
+      <dt><kbd>L</kbd></dt><dd>Switch to the player nearest the ball</dd>
+      <dt><kbd>P</kbd> / <kbd>Esc</kbd></dt><dd>Pause</dd>
+      <dt><kbd>H</kbd></dt><dd>Hide or show the on-screen buttons during a match (they always show on touch screens)</dd>
+    </dl>
+  </div>
+</div>
+
+<div class="ov" id="searchOv" hidden>
+  <div class="card search">
+    <div class="kick" id="searchKick">Play a friend</div>
+    <div class="big" id="searchCount">10</div>
+    <p class="sub" id="searchMsg">Looking for another player…</p>
+    <div class="sbar"><i id="searchBar"></i></div>
+    <button class="ibtn" id="copyCode" type="button" hidden>Copy invite link</button>
+    <button class="ibtn" id="cancelSearch" type="button">Cancel</button>
+  </div>
+</div>
+
+<div class="ov" id="halfOv" hidden>
+  <div class="card search">
+    <div class="kick">Half-time · 45'</div>
+    <div class="fix" style="justify-content:center;flex-wrap:wrap"><i style="background:var(--home)"></i><span id="halfHome"></span> <span class="vs">vs</span> <span id="halfAway"></span> <i style="background:var(--away)"></i></div>
+    <div class="big" id="halfScore">0 – 0</div>
+    <div class="stats" id="halfStats" style="width:100%"></div>
+    <p class="sub" id="halfMsg"></p>
+    <button class="btn" id="secondHalfBtn" type="button" style="width:100%">Start second half</button>
+    <button class="ibtn" id="halfSubBtn" type="button" style="width:100%">Substitutions</button>
+  </div>
+</div>
+
+<div class="hud" id="commSub" hidden aria-live="polite"></div>
+<div class="ov" id="subOv" hidden>
+  <div class="card subs" role="dialog" aria-label="Substitutions">
+    <div class="kick">Substitutions · <span id="subLeft">5 left</span></div>
+    <div class="subCols">
+      <div><h3>Coming off</h3><div class="subList" id="subPitch" role="radiogroup" aria-label="Player coming off"></div></div>
+      <div><h3>Coming on</h3><div class="subList" id="subBench" role="radiogroup" aria-label="Player coming on"></div></div>
+    </div>
+    <p class="sub" id="subMsg" aria-live="polite" style="margin:0"></p>
+    <div class="wcBtns"><button class="btn" id="subGo" type="button">Make the change</button><button class="ibtn" id="subDone" type="button">Back to the match</button></div>
+  </div>
+</div>
+<div class="ov loginOv" id="loginOv" hidden>
+  <form class="card login" id="loginForm" autocomplete="on">
+    <div class="kick">Welcome to</div><h1>FC <span>FIFA</span></h1>
+    <label><span class="lbl">Username</span><input id="lgUser" name="username" autocomplete="username" maxlength="24" required></label>
+    <label><span class="lbl">Password</span><input id="lgPass" name="password" type="password" autocomplete="current-password" maxlength="40" required></label>
+    <div class="btns"><button class="btn" type="submit" id="lgIn">Log in</button><button class="ibtn" type="button" id="lgNew">Create account</button></div>
+    <button class="ibtn lgGuest" type="button" id="lgGuest">Play as guest</button>
+    <p class="sub" id="lgMsg" aria-live="polite" style="margin:0"></p>
+    <p class="sub" style="margin:0;font-size:12px">Your account works on any device and your progress is saved online. You stay logged in until you log out. Guests can play everything, but a guest's progress stays on this device.</p>
+  </form>
+</div>
+<div class="ov" id="namesOv" hidden>
+  <div class="card names">
+    <div class="kick">Player names</div>
+    <p class="sub" style="margin:0">Pick a club and type a name for any shirt number. Leave a box empty to use the built-in name shown in grey. Under each name you can pick that player's skill move (Q); "auto" gives him one that suits his position. Names are saved in this browser and used by the commentary, the banners and the Controlling label.</p>
+    <label style="display:grid;gap:6px"><span class="lbl">Club</span><select id="namesClub"></select></label>
+    <div class="nameGrid" id="namesGrid"></div>
+    <p class="sub fbNote" id="fbNamesNote" hidden>✅ Online: every change you make here reaches every player within a few seconds.</p>
+    <details class="quick ghBox" id="ghBox">
+      <summary>Send names to everyone (GitHub)</summary>
+      <p class="sub" style="margin:6px 0">With a GitHub token, every change you make here is saved into your repo automatically, and every account on every device gets it within a minute or two. The token stays on this device only.</p>
+      <div class="ghGrid">
+        <label><span class="lbl">Repo (owner/name)</span><input id="ghRepo" autocomplete="off" spellcheck="false"></label>
+        <label><span class="lbl">Branch</span><input id="ghBranch" autocomplete="off" spellcheck="false"></label>
+        <label><span class="lbl">File</span><input id="ghPath" autocomplete="off" spellcheck="false"></label>
+        <label><span class="lbl">GitHub token</span><input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+      </div>
+      <label class="ghAuto"><input type="checkbox" id="ghAuto"> Send automatically after every change</label>
+      <div class="btns"><button class="ibtn" type="button" id="ghSaveBtn">Save settings</button><button class="btn" type="button" id="ghPubBtn">Send names now</button></div>
+      <p class="sub" id="ghStatus" aria-live="polite" style="margin:6px 0 0"></p>
+    </details>
+    <details class="quick" id="quickBox">
+      <summary>Quick add: lots of names at once</summary>
+      <p class="sub" style="margin:0">One player per line: team, shirt number, name. The team can be its 3-letter code or its full name. Names already there are replaced.</p>
+      <pre class="eg">POR 7 First Last
+MCI 9 First Last
+Argentina 10 First Last</pre>
+      <textarea id="quickText" rows="8" placeholder="POR 7 First Last" spellcheck="false"></textarea>
+      <button class="ibtn" id="quickAdd" type="button">Add names</button>
+      <p class="sub" id="quickMsg" style="margin:0" aria-live="polite"></p>
+      <details><summary>Team codes</summary><div class="codes" id="quickCodes"></div></details>
+    </details>
+    <div class="btns">
+      <button class="ibtn" id="namesClear" type="button">Clear this club</button>
+      <button class="ibtn" id="namesCopy" type="button">Copy all names</button>
+      <button class="ibtn" id="namesPasteBtn" type="button">Paste names</button>
+      <button class="ibtn" id="namesExport" type="button">Download names.json</button>
+    </div>
+    <div id="namesPasteBox" hidden><textarea id="namesPaste" rows="3" placeholder="Paste a names code here"></textarea><button class="ibtn" id="namesLoad" type="button">Load names</button></div>
+    <p class="sub" id="namesMsg" style="margin:0" aria-live="polite"></p>
+    <p class="sub" id="namesInfo" style="margin:0;font-size:12px"></p>
+    <button class="btn" id="namesDone" type="button">Done</button>
+  </div>
+</div>
+<button class="ibtn" id="musFab" type="button" hidden>♪ Music on</button>
+<div class="ov" id="wcOv" hidden><div class="card wc" id="wcBody"></div></div>
+<div class="ov" id="uclOv" hidden><div class="card wc" id="uclBody"></div></div>
+<div class="ov" id="lgOv" hidden><div class="card wc" id="lgBody"></div></div>
+<div class="ov" id="h2hOv" hidden><div class="card wc h2h" id="h2hBody"></div></div>
+<div class="ov" id="clubOv" hidden><div class="card wc club" id="clubBody"></div></div>
+<div class="ov drOv" id="draftOv" hidden><div class="drCard" id="draftBody"></div></div>
+<div class="ov drRev" id="drRevealOv" hidden></div>
+
+<div class="ov" id="pauseOv" hidden>
+  <div class="card">
+    <div class="kick">Paused</div>
+    <div class="big" id="pauseScore">0 – 0</div>
+    <div class="row"><span class="lbl">Your mentality</span><div class="seg ment" id="mentSegP"></div></div>
+    <button class="btn" id="resumeBtn" type="button">Resume</button>
+    <button class="ibtn" id="quitBtn" type="button">Back to menu</button>
+  </div>
+</div>
+
+<div class="ov" id="endOv" hidden>
+  <div class="card">
+    <div class="kick">Full time</div>
+    <div class="fix" style="justify-content:center;flex-wrap:wrap;text-align:center"><i style="background:var(--home)"></i><span id="endHome">Real Madrid</span> <span class="vs">vs</span> <span id="endAway">Barcelona</span> <i style="background:var(--away)"></i></div>
+    <div class="big" id="endScore">0 – 0</div>
+    <p class="sub" id="endLine" style="text-align:center;margin-inline:auto"></p>
+    <div class="potm" id="potm" hidden></div>
+    <ul class="evList" id="endEvents" hidden></ul>
+    <div class="stats" id="endStats"></div>
+    <button class="btn" id="againBtn" type="button">Play again</button>
+    <button class="ibtn" id="menuBtn" type="button">Change settings</button>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

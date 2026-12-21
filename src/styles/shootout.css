@@ -1,0 +1,155 @@
+/* Half-time + penalty shootout */
+#soPanel {
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 700 16px var(--f-display);
+  letter-spacing: 0.06em;
+}
+.soRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.soRow b {
+  width: 42px;
+}
+.soRow .pd {
+  display: flex;
+  gap: 5px;
+}
+.soRow .pd i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  box-sizing: border-box;
+}
+.soRow .pd i.g {
+  background: #3ddc84;
+  border-color: #3ddc84;
+}
+.soRow .pd i.m {
+  background: var(--hot);
+  border-color: var(--hot);
+}
+#soMsg.top {
+  bottom: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+}
+#touch.drawing #joyZone {
+  pointer-events: none;
+  opacity: 0.2;
+}
+#pads.ko .pb.att:not([data-act="pass"]):not([data-act="sprint"]) {
+  opacity: 0.3;
+  pointer-events: none;
+}
+#gkMsg,
+#koMsg {
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top, 0px) + 100px);
+  max-width: min(560px, calc(100vw - 32px));
+  text-align: center;
+  font: 600 15px/1.4 var(--f-body);
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--lamp);
+}
+#soMsg {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+  max-width: min(560px, calc(100vw - 32px));
+  text-align: center;
+  font: 600 15px/1.4 var(--f-body);
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+#soDive {
+  position: fixed;
+  z-index: 7;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  display: flex;
+  gap: 8px;
+}
+#soDive button {
+  font: 700 16px var(--f-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--chalk);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 16px;
+  cursor: pointer;
+  min-width: 96px;
+}
+#soDive button[aria-pressed="true"] {
+  background: var(--lamp);
+  color: var(--night);
+  border-color: var(--lamp);
+}
+#soDive button:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+#drawCv {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+@media (max-width: 520px) {
+  #soPanel {
+    top: calc(env(safe-area-inset-top, 0px) + 50px);
+  }
+  #soDive button {
+    min-width: 0;
+    padding: 12px 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 520px) {
+  .shirt {
+    width: 96px;
+    height: 88px;
+  }
+  .nm {
+    font-size: 17px;
+  }
+  .vsBig {
+    font-size: 16px;
+  }
+}
+@media (max-width: 520px) {
+  #board {
+    font-size: 16px;
+  }
+  #radar {
+    width: 110px;
+    height: 71px;
+  }
+  .card {
+    padding: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #banner {
+    transition: none;
+  }
+}

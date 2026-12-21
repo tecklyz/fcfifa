@@ -1,0 +1,242 @@
+/* Touch controls */
+#touch {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+#joyZone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 48%;
+  height: 62%;
+  pointer-events: auto;
+}
+#joy {
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  border-radius: 50%;
+  border: 2px solid rgba(238, 243, 234, 0.25);
+  background: rgba(9, 14, 27, 0.3);
+  left: calc(env(safe-area-inset-left, 0px) + 136px);
+  top: calc(100% - 146px);
+}
+#knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 66px;
+  height: 66px;
+  margin: -33px;
+  border-radius: 50%;
+  background: rgba(238, 243, 234, 0.45);
+  transition: transform 0.06s linear;
+}
+/* WASD labels around the stick */
+#joy .jk {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font: 700 19px var(--f-display);
+  color: rgba(238, 243, 234, 0.85);
+  background: rgba(9, 14, 27, 0.45);
+  border: 1px solid rgba(238, 243, 234, 0.28);
+  border-radius: 4px;
+}
+#joy .jk.on {
+  background: rgba(255, 224, 102, 0.45);
+  color: var(--night);
+  border-color: var(--lamp);
+}
+#joy .jk.w {
+  left: 50%;
+  top: -40px;
+  margin-left: -16px;
+}
+#joy .jk.s {
+  left: 50%;
+  bottom: -40px;
+  margin-left: -16px;
+}
+#joy .jk.a {
+  top: 50%;
+  left: -40px;
+  margin-top: -16px;
+}
+#joy .jk.d {
+  top: 50%;
+  right: -40px;
+  margin-top: -16px;
+}
+#joy .jt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -66px;
+  text-align: center;
+  font: 600 13px var(--f-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(238, 243, 234, 0.6);
+}
+/* Action buttons: big main action plus an arc of smaller ones, swapped between attack and defence */
+#pads {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 14px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  width: 330px;
+  height: 310px;
+  pointer-events: none;
+}
+#pads .pb {
+  position: absolute;
+  pointer-events: auto;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  text-align: center;
+  color: var(--chalk);
+  background: rgba(9, 14, 27, 0.4);
+  border: 2px solid rgba(238, 243, 234, 0.3);
+  touch-action: none;
+  cursor: pointer;
+  font: inherit;
+}
+#pads .pb b {
+  font: 700 17px/1 var(--f-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#pads .pb small {
+  font: 600 14px/1 var(--f-body);
+  color: rgba(238, 243, 234, 0.72);
+}
+#pads .pb.big {
+  width: 134px;
+  height: 134px;
+}
+#pads .pb.big b {
+  font-size: 24px;
+}
+#pads .pb.big small {
+  font-size: 16px;
+}
+#pads .pb.huge {
+  width: 152px;
+  height: 152px;
+  border-color: rgba(61, 220, 132, 0.85);
+}
+#pads .pb.huge b {
+  font-size: 27px;
+}
+#pads .pb.huge small {
+  font-size: 17px;
+}
+#pads .p0 {
+  right: 0;
+  bottom: 0;
+}
+#pads .p1 {
+  right: 162px;
+  bottom: 0;
+}
+#pads .p2 {
+  right: 152px;
+  bottom: 146px;
+}
+#pads .p3 {
+  right: 24px;
+  bottom: 166px;
+}
+#pads .p4 {
+  right: 306px;
+  bottom: 8px;
+}
+#pads .p5 {
+  right: 290px;
+  bottom: 150px;
+}
+#pads .pb.no {
+  display: none;
+}
+#pads .pb[data-act="trick"] {
+  border-color: rgba(255, 160, 40, 0.9);
+}
+#pads .pb[data-act="trick"] b {
+  font-size: 15px;
+}
+#pads .pb[data-act="lob"] {
+  border-color: rgba(127, 176, 217, 0.85);
+}
+#pads.gk .pb[data-act="lob"] b {
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+#pads .pb[data-act="rush"] {
+  border-color: rgba(216, 243, 74, 0.85);
+}
+#pads .pb[data-act="rush"] b {
+  font-size: 15px;
+}
+#pads[data-side="att"] .def,
+#pads[data-side="def"] .att {
+  display: none;
+}
+#pads .pb[data-act="shoot"] {
+  border-color: rgba(255, 90, 60, 0.85);
+}
+#pads .pb.att[data-act="pass"] {
+  border-color: rgba(255, 224, 102, 0.75);
+}
+#pads .pb.def.big {
+  border-color: rgba(127, 176, 217, 0.9);
+}
+#pads .pb[data-act="slide"] {
+  border-color: rgba(255, 138, 92, 0.75);
+}
+#pads .pb[data-act="skill"] b {
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+#pads .pb.held {
+  background: rgba(255, 224, 102, 0.35);
+}
+#pads .pb:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+#padTag {
+  position: absolute;
+  right: 0;
+  bottom: 280px;
+  font: 600 13px var(--f-body);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(238, 243, 234, 0.6);
+}
+@media (max-width: 700px), (max-height: 560px) {
+  #pads {
+    transform: scale(0.8);
+    transform-origin: bottom right;
+  }
+  #joy {
+    transform: scale(0.82);
+  }
+}
+@media (max-width: 480px), (max-height: 420px) {
+  #pads {
+    transform: scale(0.66);
+  }
+  #joy {
+    transform: scale(0.7);
+  }
+}
