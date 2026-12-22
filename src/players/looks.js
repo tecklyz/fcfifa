@@ -29,15 +29,15 @@ import {
 
 /* A player with a known name looks like that player: skin, hair, beard, height and extras come from data/player-looks.js.
    It follows the name shown in the game, so typing "Messi" for any shirt number gives that player Messi's look. */
-const L_SKIN = [0, 0xdba58a, 0xcf9877, 0xc08863, 0xab7657, 0x875a41, 0x63402a, 0x452a1b],
+const L_SKIN = [0, 0xdba58a, 0xcf9877, 0xc08863, 0xab7657, 0x946650, 0x7f5945, 0x674737],
   L_HAIR = {
     k: 0x1d1815,
-    d: 0x2a1a10,
-    b: 0x5a3a1f,
-    l: 0x8b6a3e,
-    y: 0xd0a552,
-    w: 0xe9dcb4,
-    r: 0x96501f,
+    d: 0x35241a,
+    b: 0x553a26,
+    l: 0x84663f,
+    y: 0xb8965f,
+    w: 0xd8c8a2,
+    r: 0x8c4f2b,
     g: 0x9a9a98,
     e: 0x1f9a4a,
   },

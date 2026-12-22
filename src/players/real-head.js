@@ -88,7 +88,7 @@ function faceOf(id, V) {
     hand = STAR_LOOKS[id] && !STAR_LOOKS[id].auto; // shaped completely by hand
   // small natural differences for everyone, less for players with a set face
   for (const [a, b] of VARY) {
-    const v = (r() * 2 - 1) * (hand || SHAPES[id] ? 0 : own ? 0.12 : 0.5);
+    const v = (r() * 2 - 1) * (hand || SHAPES[id] ? 0 : own ? 0.12 : 0.32);
     W[v > 0 ? a : b] = Math.abs(v);
   }
   const got = !hand && SHAPES[id];
@@ -97,6 +97,8 @@ function faceOf(id, V) {
   if (!hand) {
     W['temple+'] = (W['temple+'] || 0) + 0.45;
     W['headW+'] = (W['headW+'] || 0) + 0.3;
+    W.cornerUp = (W.cornerUp || 0) + 0.45; // the plain head looks a bit sad
+    W['loLip-'] = (W['loLip-'] || 0) + 0.2;
   }
   if (V.asia) W.shapeC = 1;
   else W.shapeB = [0, 0, 0, 0.05, 0.4, 0.75, 0.9, 1][V.tone] || 0;
@@ -375,9 +377,14 @@ const starLine =
   (f, corner = 0.005) =>
   (x, z) => {
     if (z < 0.022) return hairline(z);
-    if (z < 0.034) return lerp(-0.004, 0.022, (z - 0.022) / 0.012);
-    if (z < 0.044) return lerp(0.022, f - 0.004, (z - 0.034) / 0.01);
-    return f + corner * clamp((Math.abs(x) - 0.028) / 0.016, 0, 1);
+    // straight up from the ear, then square across the forehead
+    const front =
+      f -
+      0.006 * clamp((Math.abs(x) - 0.03) / 0.02, 0, 1) +
+      (corner > 0.009 ? corner : 0) * clamp((Math.abs(x) - 0.028) / 0.016, 0, 1);
+    if (z < 0.036) return lerp(-0.006, 0.02, (z - 0.022) / 0.014);
+    if (z < 0.05) return lerp(0.02, front - 0.004, (z - 0.036) / 0.014);
+    return front;
   };
 const ramp = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
@@ -626,11 +633,11 @@ function backGeo(P, f) {
   return tubes(paths, 0.0021, 0.0012, 3);
 }
 // longer hair combed over from a parting on one side, down to the top of the ears
-function sweepGeo(P) {
+function sweepGeo(P, n = 560) {
   const S = surface(P),
     r = rnd('sweep'),
     paths = [];
-  for (let k = 0; k < 560; k++) {
+  for (let k = 0; k < n; k++) {
     const right = k % 4 !== 0,
       psi = lerp(-1.75, 1.2, r()), // from the back of the head to the forehead
       part = -0.5 + r() * 0.06,
@@ -650,7 +657,7 @@ function sweepGeo(P) {
     }
     if (L.length > 2) paths.push(L);
   }
-  return tubes(paths, 0.002, 0.001, 3);
+  return tubes(paths, n < 500 ? 0.0027 : 0.002, 0.001, 3);
 }
 /* haircuts that are painted on or made of tubes; the others are in AUTO below */
 const CUTS = {
@@ -680,9 +687,10 @@ const AUTO = {
     cut: { fluff: { dots: true, h: 0.012, layers: 9, rep: 2.4, lean: [0.1, 0.3, -0.7], front: 0.8 } },
   },
   f: {
-    side: 0.95,
-    fade: [-0.03, 0.03],
-    cut: { fluff: { dots: true, h: 0.013, layers: 9, rep: 2, lean: [0.9, -0.5, -0.6], front: 0.2 } },
+    side: 1,
+    line: 0.064,
+    fade: [-0.09, -0.06],
+    cut: { sweep: 340, fluff: { dots: true, h: 0.006, layers: 5, rep: 1.7, lean: [0.6, 0, -0.2] } },
   },
   c: {
     side: 0.75,
@@ -698,9 +706,9 @@ const AUTO = {
   p: {
     side: 1,
     fade: [-0.09, -0.08],
-    cut: { fluff: SLICK, tail: { n: 90, wave: 0.3, r: 0.002, wide: 0.22, top: 0.3 } },
+    cut: { fluff: SLICK, sweep: 'back', tail: { n: 90, wave: 0.3, r: 0.002, wide: 0.22, top: 0.3 } },
   },
-  n: { side: 1, fade: [-0.09, -0.08], cut: { fluff: SLICK, bun: 0.028 } },
+  n: { side: 1, fade: [-0.09, -0.08], cut: { fluff: SLICK, sweep: 'back', bun: 0.028 } },
   v: {
     side: 0.6,
     line: 0.09,
@@ -1055,7 +1063,7 @@ function makeHead(V, id) {
       shellMat({ map: C.fluff.dots ? dotTex() : curlTex(), color: lin(V.hair).multiplyScalar(2.2), roughness: 0.8 }),
     );
   const cloth = (color, o = {}) => mat({ color: lin(color), roughness: 0.7, side: THREE.DoubleSide, ...o }),
-    puff = C.fluff ? C.fluff.h * 0.5 + 0.004 : C.tube ? 0.017 : 0.004; // room for the hair
+    puff = C.sweep && C.sweep !== 'back' ? 0.017 : C.fluff ? C.fluff.h * 0.5 + 0.004 : C.tube ? 0.017 : 0.004; // room for the hair
   if (D.band) add(strip(P, ...D.band.at, puff, -Math.PI, Math.PI, D.band.tilt), cloth(D.band.color));
   else if (V.band) add(strip(P, 0.072, 0.086, puff, -Math.PI, Math.PI, -0.03), cloth(0xf2f2f2));
   if (C.tail) add(curlTail(P, C.tail === true ? {} : C.tail), hairMat(V.hair));
@@ -1090,7 +1098,11 @@ function makeHead(V, id) {
     );
   if (C.tube) add(C.tube(P), hairMat(V.hair));
   if (C.coils) add(coilGeo(P, C.coils), hairMat(V.hair));
-  if (C.sweep) add(C.sweep === 'back' ? backGeo(P, starLine(D.line, D.corner)) : sweepGeo(P), hairMat(V.hair));
+  if (C.sweep)
+    add(
+      C.sweep === 'back' ? backGeo(P, starLine(D.line, D.corner)) : sweepGeo(P, C.sweep === true ? 560 : C.sweep),
+      hairMat(V.hair),
+    );
   if (C.bun) add(bunGeo(P, C.bun), hairMat(V.hair));
   return out;
 }

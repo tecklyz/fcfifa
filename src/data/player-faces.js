@@ -147,6 +147,34 @@ S. Brown: oval.3 noseL+.3 earOut.4 browF.2
 //   skin, hair   colours; line: height of the hairline at the front; side: how dark the shaved sides are; fade: where they get thicker
 //   brow   at: inner end, bend and outer end; w: thickness; a: how dark; lips: tint
 const STAR_LOOKS = {
+  Guendouzi: {
+    auto: true,
+    skin: 0xbd8763,
+    hair: 0x261a14,
+    beard: 0.4,
+    cut: { fluff: { h: 0.014, layers: 9, rep: 2.4 }, tail: { n: 300, wide: 1.6, r: 0.0017 } },
+  },
+  Cucurella: {
+    auto: true,
+    skin: 0xba825f,
+    hair: 0x2e2019,
+    beard: 0.85,
+    cut: { fluff: { h: 0.014, layers: 9, rep: 2.4 }, tail: { n: 300, wide: 1.6, r: 0.0017 } },
+  },
+  Puyol: {
+    auto: true,
+    skin: 0xc98f6e,
+    hair: 0x3a281c,
+    beard: 0.2,
+    cut: { fluff: { h: 0.012, layers: 8, rep: 2.4 }, tail: { n: 260, wide: 1.5, r: 0.0016 } },
+  },
+  Forlán: {
+    auto: true,
+    skin: 0xcf9877,
+    hair: 0x9a7a4c,
+    browC: 0x5a4028,
+    cut: { fluff: { h: 0.012, layers: 8, rep: 2.4 }, tail: { n: 220, wide: 1.4, r: 0.0016, len: 0.06 } },
+  },
   // auto: true = measured face shape and automatic details, except what is written here
   Messi: {
     auto: true,
