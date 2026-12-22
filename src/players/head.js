@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canvasTex, clamp, gb, hairRule, lerp, rand } from '../game.js';
+import { canvasTex, clamp, gb, hairRule, lerp, rand, smooth } from '../game.js';
 
 /* Sculpted head: a unit sphere pushed into a skull, jaw, chin, cheekbones, brow, eye sockets, nose and lips. Front is +z. */
 const HR = 0.112;
@@ -37,7 +37,8 @@ const toUV = (W, H, x, y, z) => {
   if (ph < 0) ph += Math.PI * 2;
   return [(ph / (Math.PI * 2)) * W, (Math.acos(clamp(y, -1, 1)) / Math.PI) * H];
 };
-function faceTexture(skin, hair, beard, st) {
+// x: extras for a player's own look: mou (moustache), goat (goatee), mask
+function faceTexture(skin, hair, beard, st, x = {}) {
   return canvasTex(512, 256, (g, W, H) => {
     const sc = new THREE.Color(skin),
       hc = '#' + new THREE.Color(hair).getHexString();
@@ -56,7 +57,7 @@ function faceTexture(skin, hair, beard, st) {
         hr = hcol.r * 255,
         hg = hcol.g * 255,
         hb = hcol.b * 255,
-        dens = st.dens || 0.75;
+        dens = st.dens || st.thin || 0.75;
       for (let j = 0; j < H; j++) {
         const th = ((j + 0.5) / H) * Math.PI,
           y = Math.cos(th),
@@ -99,7 +100,7 @@ function faceTexture(skin, hair, beard, st) {
     blob(0, 0.32, 0.95, 40, 14, 'rgba(255,240,225,.06)');
     // beard and stubble
     if (beard > 0) {
-      const n = Math.floor(5200 * beard);
+      const n = Math.floor((beard > 0.8 ? 11000 : 5200) * beard);
       g.fillStyle = hc;
       for (let i = 0; i < n; i++) {
         const y = rand(-1, -0.24),
@@ -107,13 +108,34 @@ function faceTexture(skin, hair, beard, st) {
           ph = rand(0.22, 0.78) * Math.PI * (1 + 0.0) + Math.PI * 0.0,
           x = -Math.cos(ph) * st,
           z = Math.sin(ph) * st;
-        const lipZone = Math.abs(x) < 0.2 && y > -0.52 && y < -0.35;
-        const must = beard > 0.65 && y > -0.4 && y < -0.3 && Math.abs(x) < 0.17;
-        if (lipZone && !must) continue;
-        if (y > -0.32 && !must && Math.abs(x) < 0.45) continue;
+        // rounded gap around the mouth, and an upper edge that rises softly toward the ears
+        const ax = Math.abs(x),
+          must = beard > 0.6 && y > -0.385 && y < -0.3 && ax < 0.2,
+          lip = (x / 0.21) ** 2 + ((y + 0.44) / 0.085) ** 2 < 1;
+        if (lip && !must) continue;
+        if (!must && y > lerp(-0.4, -0.2, smooth(0.22, 0.62, ax)) + rand(-0.035, 0.035)) continue;
         const [u, v] = toUV(W, H, x, y, z);
         g.globalAlpha = 0.25 + 0.45 * beard * Math.random();
         g.fillRect(u, v, 1.6, 1.6);
+      }
+      g.globalAlpha = 1;
+    }
+    if (x.mou || x.goat) {
+      const [u, v] = toUV(W, H, 0, -0.335, 0.94);
+      g.strokeStyle = hc;
+      g.lineCap = 'round';
+      g.lineWidth = 5;
+      g.globalAlpha = 0.85;
+      g.beginPath();
+      g.moveTo(u - 15, v + 4);
+      g.quadraticCurveTo(u, v - 3, u + 15, v + 4);
+      g.stroke();
+      if (x.goat) {
+        const [cu, cv] = toUV(W, H, 0, -0.68, 0.73);
+        g.fillStyle = hc;
+        g.beginPath();
+        g.ellipse(cu, cv, 15, 13, 0, 0, 7);
+        g.fill();
       }
       g.globalAlpha = 1;
     }
@@ -162,6 +184,21 @@ function faceTexture(skin, hair, beard, st) {
       }
     }
     g.globalAlpha = 1;
+    // a protective face mask, open around the eyes
+    if (x.mask) {
+      g.fillStyle = '#101114';
+      g.beginPath();
+      const [l, top] = toUV(W, H, -0.62, 0.3, 0.72),
+        [r] = toUV(W, H, 0.62, 0.3, 0.72),
+        [, bot] = toUV(W, H, 0, -0.16, 0.98);
+      g.rect(Math.min(l, r), top, Math.abs(r - l), bot - top);
+      for (const s of [-1, 1]) {
+        const [u, v] = toUV(W, H, s * 0.33, 0.07, 0.94);
+        g.moveTo(u + 12, v);
+        g.ellipse(u, v, 12, 8, 0, 0, Math.PI * 2, true);
+      }
+      g.fill('evenodd');
+    }
   });
 }
 

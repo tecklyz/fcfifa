@@ -1,6 +1,7 @@
 import {
   BR,
   FORMATIONS,
+  MOVE_LIST,
   all,
   ball,
   cardOf,
@@ -14,6 +15,7 @@ import {
   idN,
   isAdmin,
   koMine,
+  namedLook,
   net,
   ovrQ,
   playing,
@@ -49,15 +51,57 @@ function saveSkills(stamp) {
   } catch (e) {}
   if (!stamp && typeof ghQueue === 'function') ghQueue();
 }
+// Playstyles, by the letters in data/player-styles.js. card: added to PAC SHO PAS DRI DEF PHY (keepers: DIV HAN KIC REF SPD POS).
+// In a match: run = speed, aim = how far shots miss, pow = shot speed, pass = how far passes miss, tkl = winning the ball,
+// keep = holding on to it, tire = how fast he tires, save = saving shots. moves: skill moves that fit him
+const PLAY = {
+  g: { name: 'Shot stopper', card: [3, 2, -2, 3, -3, 0], save: 0.02 },
+  z: { name: 'Sweeper keeper', card: [0, 0, 6, 0, 5, 1], pass: 0.6 },
+  s: { name: 'Speedster', card: [6, 0, -2, 2, -1, -3], run: 1.035, moves: ['stepover', 'heel'] },
+  f: { name: 'Finisher', card: [1, 6, -2, 1, -4, 0], aim: 0.8, moves: ['fake', 'stepover'] },
+  l: { name: 'Long shots', card: [-1, 6, 2, 0, 0, 1], aim: 0.92, pow: 1.6, moves: ['fake', 'ballroll'] },
+  t: {
+    name: 'Target man',
+    card: [-3, 4, -1, -3, 0, 7],
+    run: 0.985,
+    aim: 0.88,
+    keep: 0.05,
+    moves: ['ballroll', 'fake'],
+  },
+  p: { name: 'Playmaker', card: [-3, 0, 7, 3, -2, -3], run: 0.99, pass: 0.55, moves: ['roulette', 'ballroll'] },
+  d: {
+    name: 'Dribbler',
+    card: [3, 1, 1, 7, -4, -4],
+    run: 1.01,
+    keep: 0.08,
+    moves: ['elastico', 'roulette', 'stepover', 'heel'],
+  },
+  x: { name: 'Crosser', card: [2, -1, 5, 1, 0, -2], run: 1.01, pass: 0.75, moves: ['stepover', 'fake'] },
+  k: { name: 'Set-piece specialist', card: [-2, 4, 5, 1, -1, -2], aim: 0.85, pass: 0.75, moves: ['fake', 'ballroll'] },
+  w: { name: 'Ball winner', card: [0, -4, -1, -3, 6, 4], tkl: 0.08, moves: ['ballroll'] },
+  a: { name: 'Aerial wall', card: [-3, -1, -2, -4, 5, 6], run: 0.985, tkl: 0.05, moves: ['ballroll', 'fake'] },
+  b: { name: 'Ball-playing defender', card: [-1, 0, 6, 2, 2, -2], pass: 0.65, tkl: 0.03, moves: ['ballroll', 'heel'] },
+  e: { name: 'Engine', card: [1, 0, 1, 0, 2, 5], tire: 0.7, tkl: 0.03, moves: ['stepover', 'ballroll', 'heel'] },
+};
+const NO_PLAY = { name: '', card: [0, 0, 0, 0, 0, 0] };
+const knownMove = {};
+for (const k in MOVE_LIST) for (const nm of MOVE_LIST[k].split(', ')) knownMove[nm] = k;
+function playOf(abbr, num) {
+  const L = namedLook(abbr, num);
+  return (L && PLAY[L.play]) || NO_PLAY;
+}
+const styOf = (p) => (p && p.T && !p.isRef ? playOf(idA(p), idN(p)) : NO_PLAY);
 const SK_POOL = {
   FWD: ['elastico', 'roulette', 'stepover', 'heel', 'fake'],
   MID: ['roulette', 'ballroll', 'stepover', 'heel', 'elastico'],
   DEF: ['ballroll', 'stepover', 'fake', 'heel'],
 };
 function autoSkill(abbr, num, role) {
-  const pool = SK_POOL[role] || SK_POOL.MID;
+  const L = namedLook(abbr, num);
+  if (L && knownMove[L.id]) return knownMove[L.id];
+  const pool = playOf(abbr, num).moves || SK_POOL[role] || SK_POOL.MID;
   let h = 7;
-  for (const ch of abbr + num) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  for (const ch of L ? L.id : abbr + num) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return pool[h % pool.length];
 }
 function roleOfNum(abbr, num) {
@@ -268,7 +312,10 @@ export function setPskills(v) {
 export {
   SK,
   SK_KEYS,
+  PLAY,
   autoSkill,
+  playOf,
+  styOf,
   canTrick,
   doStepover,
   isTricker,

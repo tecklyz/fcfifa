@@ -21,6 +21,7 @@ import {
   skinTones,
   stdM,
   teams,
+  wearBody,
 } from '../game.js';
 
 function makePlayer(ti, f) {
@@ -66,36 +67,44 @@ function makePlayer(ti, f) {
     musc = rand(0.94, 1.1);
   const g = new THREE.Group();
   g.scale.setScalar(rand(0.95, 1.04));
+  const body = [], // the simple body's meshes, hidden while the player has a real body
+    part = (...a) => {
+      const o = mk(...a);
+      body.push(o);
+      return o;
+    };
   const hips = piv(g, 0, 0.97, 0);
-  mk(GEO.pelvis, shortM, hips, 0, 0, 0, build, 1, 1);
+  part(GEO.pelvis, shortM, hips, 0, 0, 0, build, 1, 1);
   const torso = piv(hips, 0, 0.07, 0);
-  mk(GEO.shirt, kitM, torso, 0, 0, 0, build, 1, 1);
+  const chest = part(GEO.shirt, kitM, torso, 0, 0, 0, build, 1, 1);
   const numM = new THREE.MeshStandardMaterial({
     map: numberTex(f.num, '#14161c'),
     transparent: true,
     roughness: 0.8,
     depthWrite: false,
   });
-  const back = mk(GEO.number, numM, torso, 0, 0.3, -0.136, 1, 1, 1, false);
+  const back = part(GEO.number, numM, torso, 0, 0.3, -0.136, 1, 1, 1, false);
   back.rotation.y = Math.PI;
-  mk(GEO.number, numM, torso, 0.065, 0.41, 0.158, 0.34, 0.34, 0.34, false);
-  mk(GEO.neck, skinM, torso, 0, 0.565, 0);
-  const col = mk(GEO.collar, trimM, torso, 0, 0.565, 0, 1, 0.75, 1, false);
+  part(GEO.number, numM, torso, 0.065, 0.41, 0.158, 0.34, 0.34, 0.34, false);
+  part(GEO.neck, skinM, torso, 0, 0.565, 0);
+  const col = part(GEO.collar, trimM, torso, 0, 0.565, 0, 1, 0.75, 1, false);
   col.rotation.x = Math.PI / 2;
   // head
   const head = piv(torso, 0, 0.7, 0.006);
   head.scale.set(rand(0.95, 1.04), rand(0.97, 1.03), 1);
-  mk(GEO.head, faceM, head);
+  const simple = [mk(GEO.head, faceM, head)]; // hidden while the player wears a real head
   const lids = [];
   for (const s of [-1, 1]) {
     const e = headShape(s * 0.33, 0.07, 0.94);
-    mk(GEO.eye, eyeM, head, e[0], e[1], e[2] - 0.0095, 1, 1, 1, false);
+    simple.push(mk(GEO.eye, eyeM, head, e[0], e[1], e[2] - 0.0095, 1, 1, 1, false));
     const lid = mk(GEO.lid, skinM, head, e[0], e[1] + 0.0004, e[2] - 0.0095, 1, 1, 1, false);
     lid.rotation.x = 0;
     lids.push(lid);
+    simple.push(lid);
     const er = headShape(s, 0, -0.08);
     const ear = mk(GEO.ear, skinM, head, er[0] + s * 0.003, er[1] - 0.004, er[2], 1, 1, 1, false);
     ear.rotation.y = s * 0.35;
+    simple.push(ear);
   }
   const hairMesh = mk(
     style.geo,
@@ -117,7 +126,10 @@ function makePlayer(ti, f) {
     ponyMesh = mk(GEO.pony, hairSolid, head, pq[0], pq[1], pq[2] - 0.012, 1, 1, 1, false);
   ponyMesh.rotation.x = 0.35;
   ponyMesh.visible = false;
+  simple.push(hairMesh, bunMesh, ponyMesh);
   const look = {
+    head,
+    simple,
     skin,
     skinM,
     faceM,
@@ -125,10 +137,12 @@ function makePlayer(ti, f) {
     bunMesh,
     ponyMesh,
     hairSolid,
+    eyeM,
     orig: { hairCol, style, beard },
     key: 'orig',
   };
   // arms
+  let slv, shr, sck;
   const arms = [];
   for (const s of [-1, 1]) {
     const sh = piv(torso, s * 0.226 * build, 0.47, 0);
@@ -136,20 +150,20 @@ function makePlayer(ti, f) {
       armband = mk(GEO.armband, CAPM.clone(), sh, 0, -0.12, 0, musc, 1, musc, false);
       armband.visible = false;
     }
-    mk(GEO.delt, sleeveM, sh, 0, -0.01, 0, 0.95 * musc, 0.9, 0.92 * musc);
-    mk(GEO.sleeve, sleeveM, sh, 0, 0, 0, musc, 1, musc);
-    mk(GEO.upperArm, gk ? sleeveM : skinM, sh, 0, 0, 0, musc, 1, musc);
+    part(GEO.delt, sleeveM, sh, 0, -0.01, 0, 0.95 * musc, 0.9, 0.92 * musc);
+    slv = part(GEO.sleeve, sleeveM, sh, 0, 0, 0, musc, 1, musc);
+    part(GEO.upperArm, gk ? sleeveM : skinM, sh, 0, 0, 0, musc, 1, musc);
     const el = piv(sh, 0, -0.29, 0);
-    mk(GEO.elbow, gk ? sleeveM : skinM, el, 0, 0, 0, musc, 1, musc, false);
-    mk(GEO.forearm, gk ? sleeveM : skinM, el, 0, 0, 0, musc, 1, musc);
+    part(GEO.elbow, gk ? sleeveM : skinM, el, 0, 0, 0, musc, 1, musc, false);
+    part(GEO.forearm, gk ? sleeveM : skinM, el, 0, 0, 0, musc, 1, musc);
     const hand = piv(el, 0, -0.265, 0);
     if (gk) {
-      mk(GEO.blob, gloveM, hand, 0, -0.05, 0.006, 0.033, 0.072, 0.052);
-      mk(GEO.blob, cuffM, hand, 0, -0.008, 0.004, 0.031, 0.02, 0.033, false);
+      part(GEO.blob, gloveM, hand, 0, -0.05, 0.006, 0.033, 0.072, 0.052);
+      part(GEO.blob, cuffM, hand, 0, -0.008, 0.004, 0.031, 0.02, 0.033, false);
     } else {
-      mk(GEO.blob, skinM, hand, 0, -0.03, 0.004, 0.016, 0.04, 0.033, false);
-      mk(GEO.blob, skinM, hand, 0, -0.07, 0.009, 0.014, 0.033, 0.03, false);
-      const th = mk(GEO.thumb, skinM, hand, -s * 0.003, -0.036, 0.032, 1, 1, 1, false);
+      part(GEO.blob, skinM, hand, 0, -0.03, 0.004, 0.016, 0.04, 0.033, false);
+      part(GEO.blob, skinM, hand, 0, -0.07, 0.009, 0.014, 0.033, 0.03, false);
+      const th = part(GEO.thumb, skinM, hand, -s * 0.003, -0.036, 0.032, 1, 1, 1, false);
       th.rotation.x = 0.5;
     }
     const fing = gk ? null : mk(GEO.thumb, skinM, hand, 0, -0.105, 0.012, 1, 1.3, 1, false);
@@ -160,13 +174,13 @@ function makePlayer(ti, f) {
   const legs = [];
   for (const s of [-1, 1]) {
     const hp = piv(hips, s * 0.095 * build, -0.02, 0);
-    mk(GEO.shortLeg, shortM, hp, 0, 0, 0, build, 1, 1);
-    mk(GEO.thigh, skinM, hp, 0, 0, 0, musc, 1, musc);
-    mk(GEO.kneecap, skinM, hp, 0, -0.44, 0.04, 1, 1.15, 0.7, false);
+    shr = part(GEO.shortLeg, shortM, hp, 0, 0, 0, build, 1, 1);
+    part(GEO.thigh, skinM, hp, 0, 0, 0, musc, 1, musc);
+    part(GEO.kneecap, skinM, hp, 0, -0.44, 0.04, 1, 1.15, 0.7, false);
     const kn = piv(hp, 0, -0.44, 0);
-    mk(GEO.shin, skinM, kn, 0, 0, 0, musc, 1, musc);
-    mk(GEO.sock, sockM, kn, 0, 0, 0, musc, 1, musc);
-    const hem = mk(GEO.sockHem, sockM, kn, 0, -0.11, 0, musc, musc, 1, false);
+    part(GEO.shin, skinM, kn, 0, 0, 0, musc, 1, musc);
+    sck = part(GEO.sock, sockM, kn, 0, 0, 0, musc, 1, musc);
+    const hem = part(GEO.sockHem, sockM, kn, 0, -0.11, 0, musc, musc, 1, false);
     hem.rotation.x = Math.PI / 2;
     const an = piv(kn, 0, -0.43, 0);
     mk(GEO.shoe, bootM, an);
@@ -199,6 +213,19 @@ function makePlayer(ti, f) {
     kickAnim: 0,
     speed: (gk ? 6.8 : 7.4) + rand(-0.2, 0.3),
   };
+  // the materials are read from the simple meshes, because the referee and card pictures change them
+  const mats = () => ({
+    chest: chest.material,
+    sleeve: slv.material,
+    trim: col.material,
+    short: shr.material,
+    sock: sck.material,
+    skin: skinM,
+    glove: gloveM,
+    num: numM,
+    numOn: back.visible,
+  });
+  wearBody(p, body, mats, gk);
   T.players.push(p);
   all.push(p);
   return p;

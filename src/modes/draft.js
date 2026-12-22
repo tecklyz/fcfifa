@@ -7,6 +7,7 @@ import {
   RP_VAL,
   SHARDS_PER_DRAFT,
   UCL_CODES,
+  cardFace,
   cardOvr,
   chip2,
   clubOf,
@@ -14,7 +15,11 @@ import {
   draftInv,
   drawShirt,
   esc,
+  fillFaces,
   fmtShards,
+  sellBtn,
+  sellReset,
+  sellWire,
   fullOvr,
   nmOf,
   posOf,
@@ -64,6 +69,7 @@ const DR_PAGES = [
   { id: 'mid', name: 'Midfield Maestros', tag: 'NEW', sub: 'Midfielders from every club and nation', role: 'MID' },
   { id: 'def', name: 'The Wall', tag: 'NEW', sub: 'Defenders and keepers from every club and nation', role: 'DEF' },
 ];
+let sellMsg = '';
 let drPage = 0,
   drOdds = false,
   drView = 'draft';
@@ -119,6 +125,8 @@ function drAdd(x) {
     const c = draftInv.cards[i];
     c.gone = false;
     c.cnt = 1;
+    delete c.paid;
+    delete c.free;
     return { ...x, dup: false };
   }
   if (i >= 0) {
@@ -152,9 +160,11 @@ function drShirt(a, n) {
 function dCardHTML(x, cls = '') {
   const o = cardOvr(x.a, x.n),
     nm = nmOf(x.a, x.n),
-    C = clubOf(x.a);
+    C = clubOf(x.a),
+    face = cardFace(x.a, x.n);
+  if (!face) fillFaces();
   return `<div class="pc dc t-${tierOf(o)} ${cls}"><span class="ovr">${o}</span><span class="pos">${x.pos || posNat(x.a, x.n)}</span>${chip2(x.a)}
-    <span class="ph shirt"><img alt="" src="${drShirt(x.a, x.n)}"></span><span class="nm">${esc(nm || 'Number ' + x.n)}</span><span class="no">${esc(C.short || C.name)}</span></div>`;
+    ${face ? `<span class="ph"><img alt="" src="${face}"></span>` : `<span class="ph shirt"><img alt="" data-face="${x.a}#${x.n}" src="${drShirt(x.a, x.n)}"></span>`}<span class="nm">${esc(nm || 'Number ' + x.n)}</span><span class="no">${esc(C.short || C.name)}</span></div>`;
 }
 function openDraft() {
   toMenu();
@@ -184,8 +194,9 @@ function renderDraft() {
       .map((c, i) => ({ ...c, i }))
       .filter((c) => !c.gone)
       .sort((x, y) => cardOvr(y.a, y.n) - cardOvr(x.a, x.n));
-    main = `<div class="drTop"><h2 class="drH">My draft cards</h2><span class="sub">${C.length} player${C.length === 1 ? '' : 's'} · put them in your lineup from My Club</span></div>
-      <div class="drGrid">${C.length ? C.map((c) => `<div class="drCell">${dCardHTML(c)}${c.cnt > 1 ? `<em class="dup">×${c.cnt}</em>` : ''}</div>`).join('') : '<p class="sub">No cards yet. Go draft some!</p>'}</div>`;
+    main = `<div class="drTop"><h2 class="drH">My draft cards</h2><span class="sub">${C.length} player${C.length === 1 ? '' : 's'} · put them in your lineup from My Club, or sell them for 30% of their price</span></div>
+      ${sellMsg ? `<p class="sub" style="color:#ffd84a">${esc(sellMsg)}</p>` : ''}
+      <div class="drGrid">${C.length ? C.map((c) => `<div class="drCell">${dCardHTML(c)}${c.cnt > 1 ? `<em class="dup">×${c.cnt}</em>` : ''}${sellBtn(c.i)}</div>`).join('') : '<p class="sub">No cards yet. Go draft some!</p>'}</div>`;
   } else if (drView === 'shop') main = shopHTML();
   else
     main = `<div class="drTop"><h2 class="drH">Ones to watch</h2><span class="sub">${esc(P.sub)} · ${L.length} players in this draft</span><button type="button" class="drInfo" id="drOddsBtn" aria-label="Odds">i</button></div>
@@ -215,8 +226,14 @@ function renderDraft() {
   if (drView === 'shop') shopWire();
   $('#drMine').onclick = () => {
     drView = 'cards';
+    sellMsg = '';
+    sellReset();
     renderDraft();
   };
+  sellWire(el, renderDraft, (v, nm) => {
+    sellMsg = `Sold ${nm} for 💠 ${fmtShards(v)}.`;
+    renderDraft();
+  });
   $('#drBack').onclick = () => {
     show('#draftOv', false);
     toHome('');
@@ -317,6 +334,8 @@ function drCode() {
         (b.onclick = () => {
           const r = drAdd(L[+b.dataset.i]);
           r.g = 'code';
+          const c = draftInv.cards.find((q) => !q.gone && q.a === r.a && q.n === r.n);
+          if (c && !r.dup) c.free = true; // free players can't be sold
           drSave();
           drReveal([r]);
         }),

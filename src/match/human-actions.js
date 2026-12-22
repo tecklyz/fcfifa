@@ -23,6 +23,7 @@ import {
   shootAt,
   state,
   steal,
+  styOf,
   teams,
   trK,
 } from '../game.js';
@@ -201,7 +202,18 @@ function tryTackle(p) {
   const o = ball.owner;
   if (!o || o.team === p.team || inHands(o)) return;
   const near = dxz(p.pos, o.pos) < 2.1,
-    win = clamp(0.5 + 0.3 * ovrQ(p) - 0.15 * ovrQ(o) + 0.08 + 0.14 * trK(p) - 0.12 * trK(o), 0.2, 0.92);
+    win = clamp(
+      0.5 +
+        0.3 * ovrQ(p) -
+        0.15 * ovrQ(o) +
+        0.08 +
+        0.14 * trK(p) -
+        0.12 * trK(o) +
+        (styOf(p).tkl || 0) -
+        (styOf(o).keep || 0),
+      0.2,
+      0.92,
+    );
   if (near && Math.random() < win) steal(p);
   else if (near && Math.random() < 0.3) foul(p, o, 'tackle');
   else p.stun = 0.35;

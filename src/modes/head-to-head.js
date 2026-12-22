@@ -77,7 +77,7 @@ const myTeamOvr = () => {
   for (const f of F.slots) {
     const n = luNum(T.abbr, slotNum(T, F, f)),
       o = ovrFor(T.abbr, n);
-    t += posClose(natPos(T.abbr, n), posOf(f)) ? o : Math.round(o * 0.8);
+    t += posClose(natPos(T.abbr, n), posOf(f), o) ? o : Math.round(o * 0.8);
   }
   return Math.round(t / F.slots.length);
 };

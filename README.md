@@ -7,7 +7,8 @@ A 3D football game that runs in the browser, built with Three.js, PeerJS and Vit
 - **Quick match** against the AI, or straight to a penalty shootout
 - **World Cup, Champions League and League**, with tables, knockouts and top scorers
 - **My Club and Draft**: pick a starter club, open cards, train and upgrade players
-- **Star Shard shop**: earn Star Shards from drafts and buy the exact player you want
+  - A player out of position plays at 80%. At full OVR (130) he can play every position in his line: attack, midfield or defence
+- **Star Shard shop**: earn Star Shards from drafts and buy the exact player you want, or sell players you own for 30% of their price
 - **Head to Head**: climb the divisions against other players online, or the AI if nobody is found
 - **Friend rooms**: share a code or link and play each other
 
@@ -62,6 +63,12 @@ npm run preview  # try the finished site locally
 because some of them run setup code that needs earlier ones. Add a new module there, after the ones it needs at startup.
 
 Only the module that declares a `let` variable can assign it. Other modules call its setter, such as `setD(value)`.
+
+## Credits
+
+The 3D heads, bodies, skins and hair in `public/players/` are made from [MakeHuman](http://www.makehumancommunity.org) assets, released under CC0. The players are lookalikes, not scans or photos. Most face shapes were measured from public photos with a script; no photos are in the game. Heights come from [Wikidata](https://www.wikidata.org), and skin, hair and beards were checked against public photos.
+
+Every player also has a playstyle, such as Speedster, Finisher, Playmaker or Ball winner. It changes his card stats, his skill move and, a little, how he plays in a match. The lists are in `src/data/player-looks.js` and `src/data/player-styles.js`.
 
 ## Accounts and online saves
 

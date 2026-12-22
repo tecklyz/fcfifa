@@ -612,13 +612,7 @@ function applyState(st) {
     const p = all[st.sc[0] | 0];
     if (p && (!state.subC || state.subC.p !== p)) {
       subCEnd(true);
-      guestSubC(
-        p,
-        st.sc[1] === 1 ? 1 : 0,
-        clamp(st.sc[2] | 0, 12, 16),
-        st.sc[3] && typeof st.sc[3] === 'object' ? st.sc[3] : {},
-        num(st.sc[4]),
-      );
+      guestSubC(p, st.sc[1] === 1 ? 1 : 0, clamp(st.sc[2] | 0, 12, 16), num(st.sc[4]));
     }
   } else if (state.subC && state.subC.guest) subCEnd(true);
   if (Array.isArray(st.sl)) subApply(st.sl);

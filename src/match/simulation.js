@@ -62,6 +62,7 @@ import {
   state,
   steal,
   stepBurst,
+  styOf,
   subQTick,
   subcStep,
   svInc,
@@ -529,7 +530,12 @@ function pickup() {
   if (best.role === 'GK' && bs > 15 && !ball.gkTried) {
     ball.gkTried = true;
     const save = clamp(
-      0.82 - (bs - 15) * 0.028 + (best.team === 1 ? D.save : 0) + (ovrQ(best) - 0.5) * 0.2 + 0.14 * trK(best),
+      0.82 -
+        (bs - 15) * 0.028 +
+        (best.team === 1 ? D.save : 0) +
+        (ovrQ(best) - 0.5) * 0.2 +
+        0.14 * trK(best) +
+        (styOf(best).save || 0),
       0.2,
       0.96,
     );

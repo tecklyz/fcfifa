@@ -10,6 +10,7 @@ import {
   renderNames,
   setPskills,
   state,
+  updateCaptains,
 } from '../game.js';
 
 /* ---------- Player names (typed by the player, saved in this browser) ---------- */
@@ -85,6 +86,9 @@ function applyNames() {
       localStorage.setItem('fcfifa-names-t', String(remoteNames.t || 1));
     } catch (e) {}
   }
+  try {
+    updateCaptains(); // looks follow the names
+  } catch (e) {}
   try {
     if (!$('#clubOv').hidden && draftInv.myClub) renderClub();
     if (!$('#draftOv').hidden) renderDraft();

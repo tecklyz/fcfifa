@@ -5,11 +5,14 @@ import {
   CLUBS,
   CLUB_N,
   FORMATIONS,
+  GKM,
+  KM,
   RANK_COST,
   RP_VAL,
   SK,
   TRAIN_FIB,
   TRAIN_MAX,
+  allRound,
   animatePlayer,
   applyFormation,
   autoSkill,
@@ -20,23 +23,34 @@ import {
   clubOf,
   drSave,
   draftInv,
+  fmtShards,
+  sellBtn,
+  sellReset,
+  sellWire,
   drawFormPrev,
+  dropBody,
   esc,
   formIdx,
   fullOvr,
   heightOf,
+  hexCss,
   lineups,
   lookFor,
   luNum,
   luSave,
   makeGhost,
+  namedLook,
   namesClubs,
   nmOf,
+  numberTex,
   ovrFor,
   ovrP,
   pickIdx,
+  playOf,
   posClose,
   pskills,
+  realReady,
+  release,
   renderer,
   roleOfNum,
   scene,
@@ -54,6 +68,7 @@ import {
   upg,
   upgOf,
   upgSave,
+  whenReal,
 } from '../game.js';
 
 /* ---------- My Club: the squad as player cards on a pitch; tap one card, then another, to swap them ---------- */
@@ -126,33 +141,44 @@ function cardStats(abbr, num) {
   const u = upg[srcA(abbr, num) + '#' + srcN(num)],
     t = u ? Math.min(TRAIN_MAX, u.tr || 0) : 0,
     TR = r === 'GK' ? { DIV: 1, HAN: 1, KIC: 1, SPD: 1 } : { PAC: 1, SHO: 1, DEF: 1, PHY: 1 };
-  return P.map(([k, d], i) => [k, Math.max(40, Math.round(o + d + nz(i))) + (TR[k] ? t : 0)]);
+  const sty = playOf(srcA(abbr, num), srcN(num)).card;
+  return P.map(([k, d], i) => [k, Math.max(40, Math.round(o + d + sty[i] + nz(i) / 3)) + (TR[k] ? t : 0)]);
 }
 // portraits: the player's own 3D model, rendered once by a small second renderer and kept as an image
 let pr = null;
 const prCache = new Map();
+// the pictures are taken again once the real heads have loaded
+whenReal(() => {
+  prCache.clear();
+  if (!$('#clubOv').hidden && draftInv.myClub) renderClub();
+});
+const PR_W = 210,
+  PR_H = 252;
 function prInit() {
   if (pr) return pr;
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   r.setPixelRatio(1);
-  r.setSize(180, 216, false);
+  r.setSize(PR_W * 2, PR_H * 2, false); // twice the size, then shrunk, for smooth hair edges
   r.outputEncoding = renderer.outputEncoding;
   r.toneMapping = renderer.toneMapping;
   r.toneMappingExposure = 1.15;
   const sc = new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xffffff, 0x3a4450, 1.15));
-  const d = new THREE.DirectionalLight(0xffffff, 1.5);
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x3a4450, 0.65));
+  const d = new THREE.DirectionalLight(0xffffff, 1.1);
   d.position.set(1.6, 3, 4);
   sc.add(d);
   const d2 = new THREE.DirectionalLight(0xcfe0ff, 0.6);
   d2.position.set(-3, 2, -2);
   sc.add(d2);
-  pr = { r, sc, cam: new THREE.PerspectiveCamera(26, 180 / 216, 0.1, 20) };
+  const out = document.createElement('canvas');
+  out.width = PR_W;
+  out.height = PR_H;
+  pr = { out, r, sc, cam: new THREE.PerspectiveCamera(26, PR_W / PR_H, 0.1, 20) };
   return pr;
 }
 function portrait(p, key) {
   if (prCache.has(key)) return prCache.get(key);
-  const { r, sc, cam } = prInit(),
+  const { out, r, sc, cam } = prInit(),
     m = p.mesh,
     par = m.parent,
     op = p.pos.clone(),
@@ -164,19 +190,26 @@ function portrait(p, key) {
   p.vel.set(0, 0, 0);
   m.visible = true;
   const kA = p.kickAnim,
-    cel = p.celeb;
+    cel = p.celeb,
+    role = p.role;
+  p.role = 'MID'; // keepers stand up straight too
   p.kickAnim = 0;
   p.celeb = null;
   try {
     animatePlayer(p, 1 / 60, false, null, 0);
   } catch (e) {}
+  p.parts.head.rotation.set(-0.04, 0.06, 0); // look at the camera, not at the ball
   if (par) par.remove(m);
   sc.add(m);
   const h = heightOf(p);
-  cam.position.set(0.22, 1.66 * h, 1.55);
-  cam.lookAt(0, 1.57 * h, 0);
+  cam.position.set(0.2, 1.7 * h, 1.22);
+  cam.lookAt(0, 1.61 * h, 0);
   r.render(sc, cam);
-  const url = r.domElement.toDataURL('image/png');
+  const g = out.getContext('2d');
+  g.clearRect(0, 0, PR_W, PR_H);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(r.domElement, 0, 0, PR_W, PR_H);
+  const url = out.toDataURL('image/webp', 0.9);
   sc.remove(m);
   if (par) par.add(m);
   p.pos.copy(op);
@@ -185,6 +218,7 @@ function portrait(p, key) {
   m.visible = vis;
   p.kickAnim = kA;
   p.celeb = cel;
+  p.role = role;
   prCache.set(key, url);
   return url;
 }
@@ -281,8 +315,103 @@ function clubPortrait(num) {
     g = makeGhost(0, role, num, lookFor(teams[0], { num, role, T: teams[0] }));
   const u = portrait(g, key);
   scene.remove(g.mesh);
+  release(g.lk);
+  dropBody(g);
   return u;
 }
+/* 3D pictures for the Draft, shop and reward cards: a stand-in of the player in his own club's kit, drawn one at a time.
+   A card shows the shirt until its picture is ready. */
+const faceKey = (a, n) => 'card ' + a + '#' + n;
+const cardFace = (a, n) => prCache.get(faceKey(a, n)) || '';
+const kitOf = {};
+function clubKit(a, gk) {
+  const k = a + gk;
+  if (kitOf[k]) return kitOf[k];
+  const C = clubOf(a),
+    h = C.home,
+    src = gk ? GKM[0] : KM[0],
+    c = document.createElement('canvas'),
+    out = new Map();
+  c.width = 256;
+  c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = hexCss(h.body);
+  g.fillRect(0, 0, 256, 32);
+  if (h.stripe !== undefined) {
+    g.fillStyle = hexCss(h.stripe);
+    for (let i = 1; i < 10; i += 2) g.fillRect(i * 25.6, 0, 25.6, 32);
+  }
+  const col = gk
+    ? { chest: C.gk || 0xd8f34a, sleeve: C.gk || 0xd8f34a, trim: 0x22252e }
+    : { sleeve: h.sleeve ?? h.body, trim: h.trim };
+  for (const part of ['chest', 'sleeve', 'trim']) {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.72 });
+    if (part === 'chest' && !gk) {
+      m.map = new THREE.CanvasTexture(c);
+      m.map.encoding = THREE.sRGBEncoding;
+    } else m.color.setHex(col[part]).convertSRGBToLinear();
+    m.userData.lin = true;
+    m.skinning = true;
+    if (!out.has(src[part])) out.set(src[part], m);
+  }
+  return (kitOf[k] = out);
+}
+function drawCardFace(a, n) {
+  const role = n === 1 ? 'GK' : roleOfNum(a, n),
+    T = { abbr: a, players: teams[0].players },
+    C = clubOf(a),
+    g = makeGhost(0, role, n, lookFor(T, { num: n, role, T })),
+    kit = clubKit(a, role === 'GK');
+  try {
+    g.numM.map = role === 'GK' ? numberTex(n, '#14161c') : numberTex(n, C.home.num, C.home.numStroke);
+    g.mesh.traverse((o) => {
+      if (o.isMesh && kit.has(o.material)) o.material = kit.get(o.material);
+    });
+    g.T = T;
+    g.mesh.scale.setScalar(heightOf(g));
+    portrait(g, faceKey(a, n));
+  } finally {
+    scene.remove(g.mesh);
+    release(g.lk);
+    dropBody(g);
+    for (const m of new Set([g.lk.skinM, g.lk.faceM, g.lk.eyeM, g.lk.hairMesh.material])) m.dispose();
+  }
+}
+let faceT = null;
+function fillFaces() {
+  if (faceT) return;
+  const step = () => {
+    faceT = null;
+    const L = [...document.querySelectorAll('img[data-face]')];
+    if (!L.length || !realReady()) return;
+    const im = L.find((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.bottom > -200 && r.top < innerHeight + 300;
+    });
+    if (im) {
+      const k = im.dataset.face,
+        [a, n] = k.split('#');
+      try {
+        if (!cardFace(a, +n)) drawCardFace(a, +n);
+      } catch (e) {
+        console.warn('Card picture failed for ' + k, e);
+        prCache.set(faceKey(a, +n), '');
+      }
+      const u = cardFace(a, +n);
+      for (const e of L)
+        if (e.dataset.face === k) {
+          delete e.dataset.face;
+          if (u) {
+            e.src = u;
+            e.parentElement.classList.remove('shirt');
+          }
+        }
+    }
+    faceT = setTimeout(step, im ? 16 : 250); // cards further down wait until they are scrolled to
+  };
+  faceT = setTimeout(step, 30);
+}
+whenReal(fillFaces);
 const nameOfN = (abbr, num) => nmOf(srcA(abbr, num), srcN(num));
 function cardHTML(num, slotPos, k, extra = '') {
   const o = ovrFor(clubAb, num),
@@ -290,7 +419,7 @@ function cardHTML(num, slotPos, k, extra = '') {
     nm = nameOfN(clubAb, num),
     url = prCache.get(clubAb + '#' + num) || '',
     cd = cardOf(num);
-  const off = !!slotPos && slotPos !== 'SUB' && !posClose(np, slotPos),
+  const off = !!slotPos && slotPos !== 'SUB' && !posClose(np, slotPos, o),
     oR = off ? Math.round(o * 0.8) : o;
   return `<button type="button" class="pc t-${tierOf(o)}${clubSel === k ? ' sel' : ''}" data-k="${k}" data-n="${num}" ${extra}>
     <span class="ovr${off ? ' oop' : ''}"${off ? ` title="Out of position: ${o} → ${oR}"` : ''}>${oR}</span><span class="pos">${np}</span>${chip2(srcA(clubAb, num))}${(() => {
@@ -351,19 +480,27 @@ function renderClub() {
       r = roleOfNum(clubAb, selNum),
       sA = srcA(clubAb, selNum),
       sN = srcN(selNum),
+      play = playOf(sA, sN),
+      lk = namedLook(sA, sN),
       sk = r === 'GK' ? '—' : (SK[(pskills[sA] || {})[sN]] || SK[autoSkill(sA, sN, r)] || { name: '—' }).name,
       cd = cardOf(selNum);
     det = `<div class="pcBig">${cardHTML(selNum, '', 'big')}</div>
       <div class="pcInfo"><h3>${esc(nameOfN(clubAb, selNum) || 'Number ' + sN)}</h3><p class="sub">${esc(clubOf(sA).name)}${cd ? ' · Draft card' : ''} · #${sN} · ${natPos(clubAb, selNum)} · OVR ${ovrFor(clubAb, selNum)}</p>
       <div class="pcStats">${st.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>
-      <p class="sub" style="margin:8px 0 0">Skill move: <b>${esc(sk)}</b>${CAPT[clubAb] === selNum ? ' · <b>Captain</b>' : ''}</p>
+      <p class="sub" style="margin:8px 0 0">${play.name ? `Playstyle: <b>${play.name}</b> · ` : ''}${lk ? `Height: <b>${lk.cm} cm</b> · ` : ''}Skill move: <b>${esc(sk)}</b>${CAPT[clubAb] === selNum ? ' · <b>Captain</b>' : ''}</p>
+      ${(() => {
+        const line = allRound(natPos(clubAb, selNum), ovrFor(clubAb, selNum));
+        return line
+          ? `<p class="sub" style="margin:4px 0 0">Full OVR: he can play every <b>${line}</b> position.</p>`
+          : '';
+      })()}
       ${upgPanel(sA, sN, selNum)}
       ${(() => {
         if (clubSel[0] !== 'x') return '';
         const p = xi[+clubSel.split(':')[1]],
           sp = posOf(p.f),
           np = natPos(clubAb, selNum);
-        return posClose(np, sp)
+        return posClose(np, sp, ovrFor(clubAb, selNum))
           ? ''
           : `<p class="oopMsg">Out of position: he's a ${np} playing ${sp}, so he plays at 80% (${ovrFor(clubAb, selNum)} → ${Math.round(ovrFor(clubAb, selNum) * 0.8)}).</p>`;
       })()}
@@ -429,6 +566,11 @@ function renderClub() {
       renderClub();
     };
   if ($('#upRank')) $('#upRank').onclick = () => upgDo('rk', $('#upRank').dataset.k, !!$('#upRank').dataset.card);
+  sellWire(el, renderClub, (v, nm) => {
+    clubSel = null;
+    clubMsg = `Sold ${nm} for 💠 ${fmtShards(v)}.`;
+    renderClub();
+  });
   if ($('#upFeed'))
     $('#upFeed').onclick = () => {
       const n = +$('#upFeed').dataset.n,
@@ -558,7 +700,7 @@ function upgPanel(a, n, num) {
     ${tl < TRAIN_MAX && have < need && !pick ? `<p class="sub" style="margin:-2px 0 0;font-size:12px">You have ${have} spare draft player${have === 1 ? '' : 's'}; level ${tl + 1} needs ${need}.</p>` : ''}${pick}
     <div class="upRow"><div><b>Rank</b> <span class="sub">${u.rk || 0}/5</span><div class="upStars">${stars}</div></div>
       <button type="button" class="ibtn" id="upRank" data-card="${num >= 100 ? 1 : ''}" data-k="${k}"${o >= 130 || (u.rk || 0) >= 5 || rp < rc ? ' disabled' : ''}>${(u.rk || 0) >= 5 ? 'Max rank' : o >= 130 ? 'Max OVR' : `Rank up +1 OVR · ⭐ ${rc}`}</button></div>
-    ${cd && !inLine ? `<button type="button" class="ibtn" id="upFeed" data-n="${num}">Convert this card into ⭐ ${RP_VAL[fullOvr(cd.a, cd.n)] || 20} rank-up points${(cd.cnt || 1) > 1 ? ` (you have ${cd.cnt})` : ''}</button>` : ''}</div>`;
+    ${cd && !inLine ? `<button type="button" class="ibtn" id="upFeed" data-n="${num}">Convert this card into ⭐ ${RP_VAL[fullOvr(cd.a, cd.n)] || 20} rank-up points${(cd.cnt || 1) > 1 ? ` (you have ${cd.cnt})` : ''}</button>` : ''}${cd ? sellBtn(num - 100) : ''}</div>`;
 }
 function upgDo(kind, k, card) {
   const [a, ns] = k.split('#'),
@@ -622,6 +764,7 @@ function clubReserves(used) {
 }
 function clubTap(k) {
   if (k === 'big') return;
+  sellReset();
   clubChg = false;
   trPick = null;
   if (!clubSel || clubSel === k) {
@@ -678,4 +821,4 @@ function clubTap(k) {
   renderClub();
 }
 
-export { BENCH_POS, natPos, openClub, posOf, renderClub, tierOf };
+export { cardFace, fillFaces, BENCH_POS, natPos, openClub, posOf, renderClub, tierOf };

@@ -112,11 +112,23 @@ const POS_GRP = {
   RW: 'WIDE',
   ST: 'ST',
 };
-const posClose = (a, b) => !a || !b || (POS_GRP[a] || a) === (POS_GRP[b] || b);
+// A player with the full OVR (130) can play every position in his part of the team: attack, midfield or defence.
+const MAX_OVR = 130;
+const POS_LINE = {
+  ATT: ['ST', 'LW', 'RW'],
+  MID: ['CDM', 'CM', 'CAM', 'LM', 'RM'],
+  DEF: ['CB', 'LB', 'RB', 'LWB', 'RWB'],
+};
+const LINE_NAME = { ATT: 'attacking', MID: 'midfield', DEF: 'defending' };
+const lineOf = (pos) => Object.keys(POS_LINE).find((k) => POS_LINE[k].includes(pos));
+const posClose = (a, b, ovr = 0) =>
+  !a || !b || (POS_GRP[a] || a) === (POS_GRP[b] || b) || (ovr >= MAX_OVR && !!lineOf(a) && lineOf(a) === lineOf(b));
+// 'attacking', 'midfield' or 'defending' for a full-OVR player, otherwise ''
+const allRound = (pos, ovr) => (ovr >= MAX_OVR && LINE_NAME[lineOf(pos)]) || '';
 function oopP(p) {
   try {
     if (!p || !p.f || !p.T || !luMap(p.T.abbr)) return false;
-    return !posClose(natPos(p.T.abbr, p.num, formIdx[p.team]), posOf(p.f));
+    return !posClose(natPos(p.T.abbr, p.num, formIdx[p.team]), posOf(p.f), ovrFor(p.T.abbr, p.num));
   } catch (e) {
     return false;
   }
@@ -131,4 +143,4 @@ const ovrQ = (p) => {
   return o >= 110 ? clamp((o - 110) / 20, 0, 1) : Math.max(-0.5, (o - 110) / 40);
 }; // 0 at 110, 1 at 130; below 110 (starter players) a bit worse
 
-export { cardOvr, fullOvr, ovrBase, ovrFor, ovrP, ovrQ, posClose, starterOvr, steer };
+export { allRound, cardOvr, fullOvr, ovrBase, ovrFor, ovrP, ovrQ, posClose, starterOvr, steer };

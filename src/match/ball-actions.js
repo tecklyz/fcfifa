@@ -19,6 +19,7 @@ import {
   setCtrl,
   sfx,
   state,
+  styOf,
   teams,
   trK,
 } from '../game.js';
@@ -65,7 +66,7 @@ function kick(p, vx, vy, vz, power = 0.5) {
 }
 function doPass(p, t) {
   const lead = t.pos.clone().addScaledVector(t.vel, 0.45),
-    pe = (1 - ovrQ(p)) * 1.3;
+    pe = (1 - ovrQ(p)) * 1.3 * (styOf(p).pass || 1);
   lead.x += rand(-pe, pe);
   lead.z += rand(-pe, pe);
   const dx = lead.x - ball.pos.x,
@@ -79,14 +80,14 @@ function doPass(p, t) {
 }
 function shootAt(p, aimZ, power, errZ, errH) {
   const q = ovrQ(p),
-    em = (1.35 - 0.7 * q) * (1 - 0.3 * trK(p));
+    em = (1.35 - 0.7 * q) * (1 - 0.3 * trK(p)) * (styOf(p).aim || 1);
   errZ *= em;
   errH *= em;
   const gx = p.T.dir * FL,
     dx = gx - ball.pos.x,
     dz = aimZ + errZ - ball.pos.z,
     d = Math.max(1, Math.hypot(dx, dz));
-  const sp = 17 + 15 * power + 2 * q + 1.5 * trK(p),
+  const sp = 17 + 15 * power + 2 * q + 1.5 * trK(p) + (styOf(p).pow || 0),
     tt = d / sp,
     h = Math.max(0.25, 0.25 + power * 1.5 + errH);
   const vy = (h - ball.pos.y + (G / 2) * tt * tt) / tt;

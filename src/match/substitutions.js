@@ -39,6 +39,7 @@ import {
   srcA,
   srcN,
   state,
+  styOf,
   tagOf,
   teams,
   trK,
@@ -50,7 +51,7 @@ import {
 // Players tire as they run (sprinting most), and below about half stamina they slow down. Tecklyz tire the slowest.
 // Each team has five on the bench (12 to 16) and five changes: you press Sub (B) for your most tired player, the AI makes its own.
 const stamMul = (p) =>
-  (p.isRef ? 1 : (0.93 + 0.11 * ovrQ(p)) * (1 + 0.07 * trK(p))) *
+  (p.isRef ? 1 : (0.93 + 0.11 * ovrQ(p)) * (1 + 0.07 * trK(p)) * (styOf(p).run || 1)) *
   (p.role === 'GK' || p.stam == null ? 1 : 0.78 + 0.22 * clamp(p.stam / 0.55, 0, 1));
 function stamTick(dt) {
   if (!state.matchLen || state.pensOnly) return;
@@ -59,7 +60,7 @@ function stamTick(dt) {
     if (p.off || p.role === 'GK') continue;
     if (p.stam == null) p.stam = 1;
     const fr = Math.min(1, Math.hypot(p.vel.x, p.vel.z) / 9.5),
-      mult = (p.T.abbr === 'TEC' ? 0.45 : 1) * (1 - 0.45 * trK(p));
+      mult = (p.T.abbr === 'TEC' ? 0.45 : 1) * (1 - 0.45 * trK(p)) * (styOf(p).tire || 1);
     p.stam = Math.max(0.05, p.stam - ((0.4 + 1.45 * fr * fr) * mult * dt) / len);
   }
   // the AI's own changes, from the second half on
@@ -308,8 +309,8 @@ function subCEnd(abort) {
   state.mode = S.prev;
   if (net.on && net.host) netSend(true);
 }
-function guestSubC(p, ti, num, look, t) {
-  const g = makeGhost(ti, p.role, num, look);
+function guestSubC(p, ti, num, t) {
+  const g = makeGhost(ti, p.role, num, lookFor(teams[ti], { num, role: p.role, T: teams[ti] }));
   state.subC = { p, g, t, x: 0, ti, slap: t > 1.42, guest: true };
 }
 
@@ -434,16 +435,9 @@ function subApply(list) {
     const e = list[i];
     if (!Array.isArray(e)) continue;
     const p = all[e[0]],
-      n = +e[1],
-      L = e[2] || {};
+      n = +e[1];
     if (!p || !(n >= 12 && n <= 16) || p.role === 'GK') continue;
-    const look = {
-      style: ['short', 'buzz', 'full'].includes(L.style) ? L.style : 'short',
-      hair: Number.isFinite(L.hair) ? L.hair : 0x222222,
-      skin: Number.isFinite(L.skin) ? L.skin : 0xc08a5c,
-      noBeard: true,
-    };
-    swapIn(p, n, look);
+    swapIn(p, n, lookFor(p.T, { num: n, role: p.role, T: p.T }));
   }
   state.subApplied = list.length;
 }
