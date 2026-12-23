@@ -36,7 +36,6 @@ import {
   sfx,
   show,
   spinBall,
-  startVAR,
   state,
   svInc,
   tagOf,
@@ -44,8 +43,9 @@ import {
   teams,
   touchOn,
   updateBoard,
-  varFree,
-  varUse,
+  restartMove,
+  gkLand,
+  gkLandHold,
 } from '../game.js';
 
 /* ---------- Fouls, cards and free kicks ---------- */
@@ -113,13 +113,11 @@ function foul(off, vic, kind) {
   ball.vel.set(0, 0, 0);
   const inBox = Math.abs(x - gx) < 13 && Math.abs(z) < 15,
     direct = !inBox && Math.hypot(gx - x, z) < 30 && Math.abs(z) < 24;
-  state.lastFoul = { tm, x, z, off: all.indexOf(off), card, second, inBox, direct, time: state.time, done: false };
-  if (inBox && card !== 'red' && varFree()) {
-    varUse();
-    state.lastFoul.done = true;
-    state.varPending = { kind: 'pen', tm, x, z, off: all.indexOf(off), card };
-    startVAR(1.4);
-  } else if (inBox || direct) startFK(tm, x, z, inBox);
+  // for VAR: a standing tackle from the front, without a card, got the ball; from the side, from behind or sliding into him is a foul
+  const front = ((off.pos.x - vic.pos.x) * Math.cos(vic.facing) + (off.pos.z - vic.pos.z) * Math.sin(vic.facing)) / (dxz(off.pos, vic.pos) || 1),
+    clean = kind === 'tackle' && !card && front > 0.5;
+  state.lastFoul = { clean, tm, x, z, off: all.indexOf(off), card, second, inBox, direct, time: state.time, done: false };
+  if (inBox || direct) startFK(tm, x, z, inBox);
   else restart(tm, x, z, 'Free kick');
   const who = `${tagOf(off)} · ${teams[off.team].name}`,
     kt = inBox ? 'Penalty' : 'Free kick';
@@ -158,7 +156,7 @@ function startFK(tm, x, z, pen) {
   state.passFrom = null;
   state.charge = -1;
   $('#power').hidden = true;
-  state.offs = null;
+  state.offs = state.missOff = state.passOff = state.lastOn = null;
   clearTricks();
   const fk = {
     tm,
@@ -241,6 +239,15 @@ function startFK(tm, x, z, pen) {
     p.pos.z = clamp(p.pos.z, -FW - 2, FW + 2);
   }
   if (human[tm]) setCtrl(sh);
+  // you can move a player who isn't in the wall
+  if (human[1 - tm] && fk.wall.includes(all.indexOf(ctrls[1 - tm]))) {
+    const n = Dt.players
+      .filter((p) => !p.off && p !== kp && !busy.has(p))
+      .sort((a, b) => dxz(a.pos, fk.O) - dxz(b.pos, fk.O))[0];
+    if (n) setCtrl(n);
+  }
+  busy.delete(sh);
+  fk.mv = { kind: pen ? 'Penalty' : 'Direct', tm, tk: sh, O: fk.O, fixed: busy, keeper: kp, kz: kp.pos.z };
   state.fk = fk;
   fkShowUI(true);
   if (net.on && net.host) netSend(true);
@@ -337,6 +344,7 @@ function fkStep(dt) {
   }
   const sh = all[fk.sh],
     kp = all[fk.kp];
+  if (fk.mv) restartMove(fk.mv, dt, fk.ph === 'run', fk.ph === 'flight');
   if (fk.ph === 'setup') {
     if (fk.t > 1.5) {
       fk.ph = 'aim';
@@ -467,7 +475,8 @@ function fkEnd() {
   ball.owner = null;
   ball.gkTried = true;
   fkShowUI(false);
-  for (const p of all) p.vel.set(0, 0, 0);
+  for (const p of [all[fk.sh], all[fk.kp]]) p.vel.set(0, 0, 0);
+  gkLand(all[fk.kp]);
   if (net.on && net.host) netSend(true);
 }
 function fkResolve() {
@@ -498,6 +507,7 @@ function fkResolve() {
     if (v < 21 && Math.random() < 0.5) {
       kp.stun = 0;
       take(kp);
+      gkLandHold(kp);
     } else {
       ball.vel.set(-dir * v * 0.3, 3 + Math.random() * 2, (Math.random() - 0.5) * 8);
       state.lastTouch = kp.team;

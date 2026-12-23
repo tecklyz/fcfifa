@@ -6,7 +6,7 @@ const FL = 50,
   FW = 32,
   GW = 5,
   GH = 2.7,
-  BR = 0.24,
+  BR = 0.17, // 34 cm across: bigger than a real ball (22 cm), so it can be seen from the match camera
   G = 20;
 const DIFF = {
   easy: { spd: 0.86, tackle: 0.7, acc: 0.5, save: -0.12 },

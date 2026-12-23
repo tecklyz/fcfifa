@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {
+  celebCode,
+  celebFrom,
   $,
   BR,
   FL,
@@ -57,6 +59,7 @@ import {
   subCEnd,
   subLabel,
   tagOf,
+  teams,
   trickCode,
   tryTackle,
   updateBoard,
@@ -93,22 +96,13 @@ function netSend(force) {
         r2(Math.max(0, p.slide || 0)),
         r2(p.celeb ? p.celeb.t : 0),
         r2(Math.max(0, p.header || 0)),
-        p.celeb && p.celeb.siu
-          ? 1
-          : p.celeb && p.celeb.point
-            ? 2
-            : p.celeb && p.celeb.dance
-              ? 3
-              : p.celeb && p.celeb.arms
-                ? 4
-                : p.celeb && p.celeb.gk
-                  ? 5
-                  : 0,
+        p.celeb ? (p.celeb.gk ? -1 : celebCode(p.celeb)) : 0, // which celebration; -1 is the keeper's
         r2(p.trick ? p.trick.t : 0),
         trickCode(p.trick),
         r2(Math.max(0, p.fallT || 0)),
-        r2(Math.max(0, p.throwAnim || 0)),
+        r2(p.thr || 0),
       ]),
+      gp: teams.map((T) => (T.players[0].gkP ? T.players[0].gkP.map(r2) : 0)),
       B: [r2(ball.pos.x), r2(ball.pos.y), r2(ball.pos.z), r2(ball.vel.x), r2(ball.vel.y), r2(ball.vel.z)],
       o: ball.owner ? all.indexOf(ball.owner) : -1,
       c: [all.indexOf(ctrls[0]), all.indexOf(ctrls[1])],
@@ -347,7 +341,7 @@ function netFollow(dt) {
     p.header = (p.header || 0) - dt;
     if (p.dive) {
       p.dive.t += dt;
-      if (state.mode === 'play' && p.dive.t > 1.3) p.dive = null;
+      if ((state.mode === 'play' && p.dive.t > 1.3) || state.mode === 'sp') p.dive = null;
     }
     if (p.net) {
       p.net.x += p.vel.x * dt;
@@ -453,13 +447,19 @@ function applyState(st) {
       if (v[11] > 0) p.slide = v[11];
       p.celeb =
         v[12] > 0
-          ? { t: v[12], siu: v[14] === 1, point: v[14] === 2, dance: v[14] === 3, arms: v[14] === 4, gk: v[14] === 5 }
+          ? { t: v[12], ...celebFrom(v[14]), gk: v[14] === -1 }
           : null;
       if (v[13] > 0) p.header = v[13];
       p.trickT = v[15] > 0 ? Math.min(3, v[15]) : 0;
       p.fallT = v[17] > 0 ? Math.min(1.6, v[17]) : 0;
-      p.throwAnim = v[18] > 0 ? Math.min(0.3, v[18]) : 0;
+      p.thr = clamp(v[18] || 0, 0, 1);
       p.trickB = [0, 1, 2, 3, 4].includes(v[16]) ? v[16] : 0;
+    });
+  if (Array.isArray(st.gp) && st.gp.length === 2)
+    st.gp.forEach((a, i) => {
+      const p = teams[i].players[0];
+      p.gkP = Array.isArray(a) && a.length === 4 ? a.map((v, k) => clamp(num(v), k ? 0 : -1.6, k ? 1 : 1.6)) : null;
+      if (p.gkP && state.mode === 'play') p.dive = null;
     });
   if (Array.isArray(st.B) && st.B.length === 6) {
     const v = st.B.map(num);

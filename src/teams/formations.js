@@ -1,6 +1,6 @@
 import { FL } from '../game.js';
 
-// Formations: a = distance along your attacking axis (own half is negative), z = across the pitch
+// Formations: a = distance along your attacking axis (own half is negative), z = across the pitch (negative = the team's right side)
 const mkF = (name, lines) => {
   const slots = [{ role: 'GK', a: -FL + 2, z: 0, num: 1 }];
   for (const [role, a, zs, nums] of lines)
@@ -40,6 +40,8 @@ const FORMATIONS = [
     ['FWD', [-9, -6, -9], [-19, 0, 19], [7, 9, 11]],
   ]),
 ];
+// where that is on the pitch: the two teams face each other, so one team's right is the other team's left
+const slotZ = (f, dir) => -f.z * dir;
 const formIdx = [0, 1];
 // Mentality: 0 ultra defensive … 2 balanced … 4 ultra attacking. Moves the whole shape up or down the pitch and changes how hard the team presses.
 const MENTS = ['Ultra defensive', 'Defensive', 'Balanced', 'Attacking', 'Ultra attacking'],
@@ -96,4 +98,4 @@ function slotNum(T, F, f) {
   return f.num;
 }
 
-export { FORMATIONS, MENTS, MENT_PUSH, MENT_SHORT, formIdx, ment, mentWeight, slotNum };
+export { FORMATIONS, MENTS, MENT_PUSH, MENT_SHORT, formIdx, ment, mentWeight, slotNum, slotZ };

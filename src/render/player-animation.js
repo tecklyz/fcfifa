@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SL, all, ball, clamp, dxz, inHands, kf, lerp, rand, smooth, state, teams, troph } from '../game.js';
+import { BR, SL, all, ball, celebPose, pointHands, clamp, dxz, inHands, isSiu, kf, lerp, rand, sideOf, smooth, state, teams, troph } from '../game.js';
 
 /* ---------- Rendering ---------- */
 function animatePlayer(p, dt, celeb, scorer, t) {
@@ -8,6 +8,7 @@ function animatePlayer(p, dt, celeb, scorer, t) {
     L = P.legs,
     Ar = P.arms;
   for (const a of Ar) if (a.fing && a.fing.visible) a.fing.visible = false;
+  pointHands(p, 0);
   if (p.lk && p.lk.ponyMesh && p.lk.ponyMesh.visible) {
     const sp = Math.hypot(p.vel.x, p.vel.z);
     p.lk.ponyMesh.rotation.x = p.lk.ponyMesh.userData.mullet
@@ -101,13 +102,33 @@ function animatePlayer(p, dt, celeb, scorer, t) {
       a.el.rotation.x -= 0.3 * g;
     }
   }
-  // keeper cradles the ball at his chest
-  if (inHands(p) && ball.owner === p && p.kickAnim <= 0) {
-    for (const a of Ar) {
-      a.sh.rotation.set(-1.05, 0, -a.s * 0.32);
-      a.el.rotation.x = -0.75;
+  // keeper going sideways: quick side steps instead of a run
+  if (p.role === 'GK' && !p.isRef && s > 0.5) {
+    const lat = (p.vel.x * Math.sin(p.facing) - p.vel.z * Math.cos(p.facing)) / s,
+      w = smooth(0.45, 0.8, Math.abs(lat)) * Math.min(1, s / 1.5);
+    if (w > 0) {
+      const u = Math.sin(ph * 1.25),
+        open = 0.2 + 0.2 * u;
+      for (const l of L) {
+        const lead = l.s === Math.sign(lat);
+        l.hp.rotation.x = lerp(l.hp.rotation.x, -0.42, w);
+        l.hp.rotation.z = lerp(l.hp.rotation.z, l.s * open, w);
+        l.kn.rotation.x = lerp(l.kn.rotation.x, 0.72 + 0.3 * Math.max(0, lead ? u : -u), w);
+        l.an.rotation.x = -(l.hp.rotation.x + l.kn.rotation.x);
+      }
+      P.hips.position.y = lerp(P.hips.position.y, 0.87 + 0.025 * u, w);
+      P.hips.rotation.y *= 1 - w;
+      P.torso.rotation.y *= 1 - w;
+      m.rotation.z = lerp(m.rotation.z, -lat * 0.07, w);
+      for (const a of Ar) {
+        a.sh.rotation.x = lerp(a.sh.rotation.x, -0.7, w);
+        a.sh.rotation.z = lerp(a.sh.rotation.z, a.s * 0.5, w);
+        a.el.rotation.x = lerp(a.el.rotation.x, -0.95, w);
+      }
     }
   }
+  // keeper holds the ball at his chest
+  if (inHands(p) && ball.owner === p && p.kickAnim <= 0 && !p.gkP && p.role === 'GK') handsToBall(p, P, Ar, 1, 0);
   // high five on the touchline (substitution)
   if (p.hi5 > 0) {
     const h = p.hi5;
@@ -465,9 +486,10 @@ function animatePlayer(p, dt, celeb, scorer, t) {
     p.role !== 'GK' &&
     p.team === scorer &&
     teams[p.team].abbr === 'BRA' &&
-    (p.celeb ? p.celeb.dance && p.celeb.t > 1 : Math.hypot(p.vel.x, p.vel.z) < 1.5);
+    !p.celeb &&
+    Math.hypot(p.vel.x, p.vel.z) < 1.5;
   if (brDance) {
-    const b = Math.sin(t * 9 + (p.celeb ? 0 : p.num)),
+    const b = Math.sin(t * 9 + p.num),
       up = Math.abs(b);
     // samba: hips sway side to side, knees pump in turn, arms roll up and down out of time with each other
     m.position.y = 0;
@@ -505,26 +527,6 @@ function animatePlayer(p, dt, celeb, scorer, t) {
     }
     P.torso.rotation.set(-0.1, 0, 0);
     P.head.rotation.set(-0.35, 0, 0);
-  } else if (celeb && p.celeb && p.celeb.point) {
-    const w = clamp((p.celeb.t - 1) / 0.25, 0, 1);
-    // stands tall, both arms straight up, index fingers to the sky, looking up
-    if (w > 0) {
-      m.rotation.z = 0;
-      m.position.y = 0;
-      P.hips.rotation.set(0, 0, 0);
-      for (const l of L) {
-        l.hp.rotation.set(lerp(l.hp.rotation.x, 0, w), 0, 0);
-        l.kn.rotation.x = lerp(l.kn.rotation.x, 0.05, w);
-        l.an.rotation.x = lerp(l.an.rotation.x, -0.05, w);
-      }
-      for (const a of Ar) {
-        a.sh.rotation.set(lerp(a.sh.rotation.x, -3.0, w), 0, a.s * 0.14 * w);
-        a.el.rotation.x = lerp(a.el.rotation.x, -0.05, w);
-        if (a.fing) a.fing.visible = w > 0.6;
-      }
-      P.torso.rotation.set(-0.12 * w, 0, 0);
-      P.head.rotation.set(-0.65 * w, 0, 0);
-    }
   } else if (celeb && p.celeb && p.celeb.gk) {
     const ct = p.celeb.t;
     if (ct < 1.7) {
@@ -553,32 +555,7 @@ function animatePlayer(p, dt, celeb, scorer, t) {
         a.el.rotation.x = lerp(a.el.rotation.x, -0.3, w);
       }
     }
-  } else if (celeb && p.celeb && p.celeb.arms) {
-    const ct = p.celeb.t,
-      w = clamp((ct - 0.85) / 0.18, 0, 1);
-    // knee slide, leaning back with both arms folded across the chest, chin up
-    if (w > 0) {
-      m.position.y = 0;
-      m.rotation.z = 0;
-      P.hips.position.y = lerp(P.hips.position.y, 0.52, w);
-      P.hips.rotation.set(-0.35 * w, 0, 0);
-      for (const l of L) {
-        l.hp.rotation.set(lerp(l.hp.rotation.x, 0.3, w), 0, l.s * 0.14 * w);
-        l.kn.rotation.x = lerp(l.kn.rotation.x, 1.95, w);
-        l.an.rotation.x = lerp(l.an.rotation.x, 0.45, w);
-      }
-      P.torso.rotation.set(-0.32 * w, 0, 0);
-      P.head.rotation.set(-0.3 * w, 0, 0);
-      for (const a of Ar) {
-        a.sh.rotation.set(
-          lerp(a.sh.rotation.x, -0.42 + a.s * 0.06, w),
-          lerp(a.sh.rotation.y, -a.s * 1.15, w),
-          lerp(a.sh.rotation.z, -a.s * 0.06, w),
-        );
-        a.el.rotation.x = lerp(a.el.rotation.x, -1.75, w);
-      }
-    }
-  } else if (celeb && p.celeb && p.celeb.siu) {
+  } else if (celeb && p.celeb && isSiu(p.celeb)) {
     const ct = p.celeb.t;
     // run, leap with a half turn, then land feet apart with both arms thrust down and out
     if (ct > 1.1) {
@@ -614,25 +591,7 @@ function animatePlayer(p, dt, celeb, scorer, t) {
       }
     }
   } else if (celeb && p.celeb) {
-    const ct = p.celeb.t,
-      w = clamp((ct - 0.85) / 0.18, 0, 1);
-    if (w > 0) {
-      m.position.y = 0;
-      m.rotation.z = 0;
-      P.hips.position.y = lerp(P.hips.position.y, 0.52, w);
-      P.hips.rotation.set(-0.35 * w, 0, 0);
-      for (const l of L) {
-        l.hp.rotation.set(lerp(l.hp.rotation.x, 0.3, w), 0, l.s * 0.14 * w);
-        l.kn.rotation.x = lerp(l.kn.rotation.x, 1.95, w);
-        l.an.rotation.x = lerp(l.an.rotation.x, 0.45, w);
-      }
-      P.torso.rotation.set(-0.5 * w, 0, 0);
-      P.head.rotation.set(-0.55 * w, 0, 0);
-      for (const a of Ar) {
-        a.sh.rotation.set(-1.95 * w, 0, a.s * 1.15 * w);
-        a.el.rotation.x = -0.2;
-      }
-    }
+    celebPose(p);
   } else if (
     !p.isRef &&
     !(celeb && p.team === scorer && teams[p.team].abbr === 'BRA' && p.role !== 'GK') &&
@@ -664,7 +623,7 @@ function animatePlayer(p, dt, celeb, scorer, t) {
   if (p.header > 0) {
     const u = 1 - p.header / 0.45,
       j = Math.sin(u * Math.PI);
-    m.position.y = 0.55 * j;
+    m.position.y = 0.38 * j;
     for (const a of Ar) {
       a.sh.rotation.set(-0.9, 0, a.s * 0.5);
       a.el.rotation.x = -0.6;
@@ -673,21 +632,18 @@ function animatePlayer(p, dt, celeb, scorer, t) {
     P.head.rotation.x = -0.35 + 0.7 * u;
     for (const l of L) l.kn.rotation.x = 0.6 * j + 0.2;
   }
-  // throw-in: ball held overhead, then both arms whip forward
-  {
-    const sx = state.sp;
-    if (state.mode === 'sp' && sx && sx.kind === 'Throw-in' && all[sx.tk] === p && sx.ph !== 'flight') {
-      const ta = p.throwAnim > 0 ? 1 - p.throwAnim / 0.3 : 0;
-      for (const a of Ar) {
-        a.sh.rotation.set(lerp(-2.9, -1.3, ta), 0, a.s * 0.15);
-        a.el.rotation.x = lerp(-0.9, -0.1, ta);
-      }
-      P.torso.rotation.x = lerp(-0.25, 0.3, ta);
-    }
+  // throw-in: both hands on the ball, his back arches as it goes behind his head and he bends into the throw
+  if (p.thr > 0) {
+    const f = (ball.pos.x - p.pos.x) * Math.cos(p.facing) + (ball.pos.z - p.pos.z) * Math.sin(p.facing),
+      up = smooth(1.3, 1.9, ball.pos.y);
+    P.torso.rotation.set(p.thr * (p.thr < 1 ? 0.3 : clamp((f - 0.12) * 1.3, -0.28, 0.24) * up), 0, 0);
+    P.head.rotation.x = -0.05;
+    handsToBall(p, P, Ar, p.thr, 0, true);
   }
-  // goalkeeper dive in the shootout
+  if (p.gkP) savePose(p, m, P, L, Ar);
+  // goalkeeper dive at penalties and free kicks; in open play he gets up again
   if (p.dive) {
-    const k = clamp(p.dive.t / 0.3, 0, 1),
+    const k = clamp(p.dive.t / 0.3, 0, 1) * (state.mode === 'play' ? 1 - smooth(0.75, 1.25, p.dive.t) : 1),
       s = p.dive.s;
     for (const a of Ar) {
       a.sh.rotation.set(-2.7, 0, a.s * 0.25);
@@ -753,6 +709,70 @@ function animatePlayer(p, dt, celeb, scorer, t) {
       l.an.rotation.x = 0.5 * e;
     }
     if (u < 0.3) P.head.rotation.x = -0.5 * e;
+  }
+}
+/* A save in open play (match/keeper.js): his body tips over beside his hips, his hands go to the ball.
+   gkP = [tilt, feet height, kneel, how much the arms follow the ball] */
+const HAND = 0.35, // elbow to palm
+  UPPER = 0.29,
+  tgt = new THREE.Vector3(),
+  dirV = new THREE.Vector3(),
+  handV = new THREE.Vector3(),
+  armQ = new THREE.Quaternion();
+function savePose(p, m, P, L, Ar) {
+  const [th, y, kn, ar] = p.gkP,
+    side = sideOf(p.facing),
+    s = Math.sign(th) || 1,
+    w = Math.min(1, Math.abs(th) / 0.9),
+    off = 0.93 * Math.sin(th);
+  m.position.set(p.pos.x - side.x * off, y, p.pos.z - side.z * off);
+  m.rotation.z = -th;
+  P.hips.rotation.set(0, 0, 0);
+  P.hips.position.x *= 1 - w;
+  P.hips.position.y = lerp(lerp(P.hips.position.y, 0.95, w), 0.5, kn);
+  P.torso.rotation.set(lerp(0.12, 0.05, w) + 0.45 * kn, 0, -s * 0.12 * w * (1 - kn));
+  // the leg underneath stays long, the one on top bends at the knee
+  for (const l of L) {
+    const under = l.s === s,
+      push = Math.max(w, y > 0.05 ? Math.min(1, y * 3) : 0);
+    l.hp.rotation.set(lerp(l.hp.rotation.x, under ? 0.08 : -0.55, push), 0, l.s * lerp(0.1, under ? 0.04 : 0.22, w));
+    l.kn.rotation.x = lerp(l.kn.rotation.x, under ? 0.2 : 0.95, push);
+    l.an.rotation.x = lerp(l.an.rotation.x, 0.45, push);
+    if (kn > 0) {
+      const front = l.s < 0;
+      l.hp.rotation.x = lerp(l.hp.rotation.x, front ? -1.4 : 0.12, kn);
+      l.kn.rotation.x = lerp(l.kn.rotation.x, front ? 1.45 : 1.75, kn);
+      l.an.rotation.x = lerp(l.an.rotation.x, front ? -0.05 : 0.6, kn);
+    }
+  }
+  P.head.rotation.x = -0.1;
+  P.head.rotation.z = s * 0.35 * w;
+  handsToBall(p, P, Ar, ar, w);
+}
+// bends both arms so the palms are on the sides of the ball. ar: how much, w: how far he's stretched out in a dive
+function handsToBall(p, P, Ar, ar, w, hold) {
+  P.torso.updateWorldMatrix(true, false);
+  tgt.copy(ball.pos);
+  P.torso.worldToLocal(tgt);
+  const held = hold || ball.owner === p;
+  for (const a of Ar) {
+    // stretched out along the dive until the ball is near, then hands to the ball
+    if (w > 0) {
+      a.sh.rotation.set(lerp(a.sh.rotation.x, -2.85, w * Math.min(1, ar + 0.25)), 0, lerp(a.sh.rotation.z, a.s * 0.16, w));
+      a.el.rotation.x = lerp(a.el.rotation.x, -0.2, w);
+    }
+    dirV.copy(tgt).sub(a.sh.position);
+    dirV.x += a.s * (BR + 0.015);
+    if (!held) dirV.z -= 0.1;
+    const d = dirV.length(),
+      k = ar * (held ? 1 : 1 - smooth(1.1, 2.6, d));
+    if (k <= 0 || d < 0.01) continue;
+    const r = clamp(d - 0.02, 0.2, UPPER + HAND - 0.01),
+      bend = Math.acos(clamp((r * r - UPPER * UPPER - HAND * HAND) / (2 * UPPER * HAND), -1, 1));
+    handV.set(0, -(UPPER + HAND * Math.cos(bend)), HAND * Math.sin(bend)).normalize();
+    armQ.setFromUnitVectors(handV, dirV.normalize());
+    a.sh.quaternion.slerp(armQ, k);
+    a.el.rotation.x = lerp(a.el.rotation.x, -bend, k);
   }
 }
 // rainbow flick: the heel rolls the ball up the back of the leg and over the head; bicycle: leap, fall back, legs scissor over the head

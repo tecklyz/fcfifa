@@ -28,6 +28,9 @@ import {
 function take(p) {
   if (offsideHit(p)) return;
   if (p !== state.passFrom) passNote(p);
+  // the other side has won it: older offsides don't matter any more
+  if (state.missOff && state.missOff.p.team !== p.team) state.missOff = null;
+  if (state.passOff && state.passOff.ti !== p.team) state.passOff = state.lastOn = null;
   if (state.offs) state.offs = null;
   // keeper: no hands from a teammate's pass (back-pass) or outside his own box; he plays it with his feet
   if (p.role === 'GK') {
@@ -38,7 +41,6 @@ function take(p) {
   ball.vel.set(0, 0, 0);
   p.hold = 0;
   if (p.role === 'GK') {
-    if (!p.feet) p.facing = p.T.dir > 0 ? 0 : Math.PI;
     p.rush = 0;
   }
   p.think = 0.25 + Math.random() * 0.25;
@@ -101,7 +103,7 @@ function bestPass(p, long) {
   let best = null,
     bs = -1e9;
   const dir = p.T.dir,
-    offA = offsideOn && !human[p.team] ? Math.max(offLineA(p.team), p.pos.x * dir, 0) + 0.35 : 1e9;
+    offA = offsideOn && !human[p.team] ? Math.max(offLineA(p.team), p.pos.x * dir, 0) + (Math.random() < 0.55 ? 3 : 0.35) : 1e9; // sometimes he doesn't see that a teammate is just off
   for (const q of p.T.players) {
     if (q === p || q.role === 'GK' || q.off || q.pos.x * dir > offA) continue;
     const dx = q.pos.x - p.pos.x,
@@ -130,7 +132,13 @@ function steal(p) {
   {
     const gx = -p.T.dir * FL;
     if (Math.abs(o.pos.x - gx) < 13 && Math.abs(o.pos.z) < 15)
-      state.lastBoxLoss = { tm: o.team, time: state.time, done: false };
+      state.lastBoxLoss = {
+        tm: o.team,
+        time: state.time,
+        done: false,
+        // through the back of him: that's a penalty if it's challenged
+        foul: ((p.pos.x - o.pos.x) * Math.cos(o.facing) + (p.pos.z - o.pos.z) * Math.sin(o.facing)) / (dxz(p.pos, o.pos) || 1) < -0.35,
+      };
   }
   if (p.st) p.st.tk++;
   o.kickCD = 0.6;

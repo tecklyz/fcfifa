@@ -15,9 +15,6 @@ import {
   startVAR,
   state,
   teams,
-  varFree,
-  varHalf,
-  varUse,
 } from '../game.js';
 
 /* ---------- VAR challenge (C): one per team each half, kept if the decision is overturned ---------- */
@@ -32,7 +29,6 @@ function chalTarget(ti) {
   if (
     G &&
     !G.done &&
-    !G.auto &&
     G.t !== ti &&
     (state.goalTimer > 0 ||
       m === 'replay' ||
@@ -93,13 +89,13 @@ function challenge(ti) {
       p.celeb = null;
       p.dive = null;
     }
-    state.varPending = { kind: 'goal', t: S.t, p: S.p, hand: S.hand, ev: S.ev, ch: ti };
+    state.varPending = { kind: 'goal', t: S.t, p: S.p, hand: S.hand, off: S.off, seen: S.seen, ev: S.ev, ch: ti };
   } else if (c.kind === 'foul') {
     fkShowUI(false);
     spShowUI(false);
     state.varPending =
       S.inBox && S.card !== 'red'
-        ? { kind: 'pen', tm: S.tm, x: S.x, z: S.z, off: S.off, card: S.card, ch: ti }
+        ? { kind: 'pen', tm: S.tm, x: S.x, z: S.z, off: S.off, card: S.card, clean: S.clean, ch: ti }
         : {
             kind: 'foul',
             tm: S.tm,
@@ -110,19 +106,20 @@ function challenge(ti) {
             second: S.second,
             inBox: S.inBox,
             direct: S.direct,
+            clean: S.clean,
             ch: ti,
           };
   } else if (c.kind === 'off') {
     spShowUI(false);
-    state.varPending = { kind: 'off', att: S.att, x: S.x, z: S.z, ch: ti };
+    state.varPending = { kind: 'off', att: S.att, x: S.x, z: S.z, by: S.by, line: S.line, px: S.px, ch: ti };
   } else {
     const o = ball.owner;
-    state.varPending = { kind: 'chk', tm: ti, ball: ball.pos.clone(), owner: o ? all.indexOf(o) : -1, ch: ti };
+    state.varPending = { kind: 'chk', tm: ti, ball: ball.pos.clone(), owner: o ? all.indexOf(o) : -1, foul: S.foul, ch: ti };
     ball.owner = null;
   }
   state.charge = -1;
   $('#power').hidden = true;
-  startVAR(0);
+  startVAR();
 }
 function varLabel() {
   const b = $('#varBtn');
@@ -134,19 +131,4 @@ function varLabel() {
   b.hidden = !!state.pensOnly;
 }
 
-// nothing to check yet late in the half: VAR looks at a possible penalty
-function varLate() {
-  if (!varFree() || state.mode !== 'play' || state.goalTimer > 0 || state.koLock || state.freeze > 0) return;
-  const h = varHalf(),
-    due = h === 0 ? state.matchLen * 0.5 * 0.82 : state.matchLen * 0.92;
-  if (state.clock < due) return;
-  const o = ball.owner;
-  if (!o) return; // never stop a pass or shot in the air
-  const tm = o.team;
-  varUse();
-  state.varPending = { kind: 'chk', tm, ball: ball.pos.clone(), owner: all.indexOf(o) };
-  ball.owner = null;
-  startVAR(0);
-}
-
-export { chalExpire, chalTeam, challenge, varLabel, varLate };
+export { chalExpire, chalTeam, challenge, varLabel };

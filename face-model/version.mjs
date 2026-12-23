@@ -14,6 +14,8 @@ const HERE = dirname(fileURLToPath(import.meta.url)),
     'src/data/player-faces.js',
     'src/data/player-shapes.js',
     'src/data/player-looks.js',
+    'src/data/star-sculpts.js', // since version 4
+    'src/data/ballon-dor.js', // since version 10
     'src/players/real-head.js',
     'src/players/real-body.js',
   ],
@@ -29,8 +31,10 @@ const setLive = (n) => writeFileSync(LIVE, readFileSync(LIVE, 'utf8').replace(/F
 // every file under a path, so two versions can be compared
 const walk = (p) =>
   readdirSync(p, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(p, e.name)) : [join(p, e.name)]));
+// older versions don't have every file; what they lack they don't use, so the live one can stay
+const inVersion = (n) => FILES.filter((f) => existsSync(join(SAVED, 'v' + n, f)));
 const same = (n) =>
-  FILES.every((f) => {
+  inVersion(n).every((f) => {
     const a = join(ROOT, f),
       b = join(SAVED, 'v' + n, f),
       list = f.endsWith('.js') ? [''] : walk(a).map((x) => x.slice(a.length));
@@ -52,7 +56,7 @@ if (cmd === 'save') {
   if (!versions().includes(n)) throw new Error('No version ' + arg);
   if (!versions().some(same)) throw new Error('The faces in the game are not saved yet. Run save first so nothing is lost');
   // the live files are saved, so they can be replaced completely
-  for (const f of FILES) {
+  for (const f of inVersion(n)) {
     rmSync(join(ROOT, f), { recursive: true });
     cpSync(join(SAVED, 'v' + n, f), join(ROOT, f), { recursive: true });
   }

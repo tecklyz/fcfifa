@@ -7,7 +7,11 @@ A 3D football game that runs in the browser, built with Three.js, PeerJS and Vit
 - **Quick match** against the AI, or straight to a penalty shootout
 - **World Cup, Champions League and League**, with tables, knockouts and top scorers
 - **My Club and Draft**: pick a starter club, open cards, train and upgrade players
+  - The best cards start at 124. Rank-up points take them to 129; the last step to 130 costs 100 red elite points, which you only get by winning a World Cup, Champions League or League (100 each time)
   - A player out of position plays at 80%. At full OVR (130) he can play every position in his line: attack, midfield or defence
+- **One 124 in each draft**: Ronaldo, C. Ronaldo, Messi, Bergkamp and Kahn, in the order of the drafts. The next best are 123. Each draft always shows the same three "Ones to watch": its 124, a 123 and a 122
+- **Ballon d'Or draft**: every Ballon d'Or winner since 1956, plus Lamine Yamal and Mbappé, all 124. One draft costs 10 tokens
+- **Goal celebrations**: every player has his own (see his card in My Club), and stars do their real ones, like the SIU
 - **Star Shard shop**: earn Star Shards from drafts and buy the exact player you want, or sell players you own for 30% of their price
 - **Head to Head**: climb the divisions against other players online, or the AI if nobody is found
 - **Friend rooms**: share a code or link and play each other
@@ -24,9 +28,9 @@ A 3D football game that runs in the browser, built with Three.js, PeerJS and Vit
 | `Q` | Skill move |
 | `Z` | Slide tackle |
 | `L` | Switch player |
-| `R` | Goalkeeper rush |
+| `R` | Goalkeeper rush: he runs out and slides at the ball |
 | `B` | Substitutions |
-| `C` | VAR challenge |
+| `C` | VAR challenge (VAR only checks something when you challenge it) |
 | `P` / `Esc` | Pause |
 | `H` | Hide or show the on-screen buttons |
 
@@ -76,8 +80,10 @@ Progress is saved in the browser. Players who log in also get it saved online wi
 stay on the device. The Firebase project needs:
 
 1. **Authentication**: Email/Password turned on, and the site's address in the authorized domains
-2. **Firestore Database**: created, with rules that let players read and write only their own `users/{uid}` document,
-   let everyone read `shared/names`, and let only the admin account write it
+2. **Firestore Database**: created, with the rules in `firestore.rules`: players read and write only their own save,
+   everyone reads the shared player names, and only the admin account changes them
+
+After changing the rules, publish them with `npx firebase-tools deploy --only firestore:rules`.
 
 Online matches connect the two players directly through PeerJS. One player's browser runs the match and the other follows it.
 

@@ -15,7 +15,6 @@ import {
   matchEnd,
   net,
   netSend,
-  pick,
   rand,
   restart,
   sendOff,
@@ -26,43 +25,36 @@ import {
   take,
   teams,
   updateBoard,
+  offsideOn,
+  showOffLines,
 } from '../game.js';
 
-/* ---------- VAR: one check in each half ---------- */
-// The first open-play goal of a half is checked (a hand goal is usually ruled out, others sometimes for offside or a foul).
-// If there's no goal, the first penalty of the half is checked instead; if nothing happens, VAR checks a possible penalty late in the half.
-const varHalf = () => (state.et ? 2 : state.halfDone ? 1 : 0);
-const varFree = () => !state.pensOnly && !!state.matchLen && varHalf() < 2 && !(state.varUsed || [])[varHalf()];
-function varUse() {
-  state.varUsed = state.varUsed || [false, false];
-  state.varUsed[varHalf()] = true;
-}
-function startVAR(delay = 0) {
+/* ---------- VAR: only when a team challenges ---------- */
+// It never steps in by itself, and it never guesses: "over" (the decision changes) comes from what really happened.
+function startVAR() {
   const v = state.varPending;
   if (!v) return;
   state.mode = 'var';
-  state.varT = -delay;
+  state.varT = 0;
   v.ph = 0;
   ball.vel.set(0, 0, 0);
   for (const p of all) p.vel.set(0, 0, 0);
   if (v.kind === 'goal') {
-    v.reason = v.hand ? 'Possible handball' : pick(['Possible offside', 'Possible foul in the build-up']);
-    v.over = Math.random() < (v.hand ? 0.75 : 0.3);
-  } else if (v.kind === 'pen') {
-    v.reason = 'Was it a foul?';
-    v.over = Math.random() < 0.25;
-  } else if (v.kind === 'foul') {
-    v.reason = 'Was it a foul?';
-    v.over = Math.random() < 0.3;
+    v.reason = offsideOn ? 'Offside or handball?' : 'Handball?';
+    v.over = !!(v.hand || v.off);
   } else if (v.kind === 'off') {
     v.reason = 'Was he offside?';
-    v.over = Math.random() < 0.35;
-  } else {
+    v.over = v.by <= 0;
+  } else if (v.kind === 'chk') {
     v.reason = `Possible penalty for ${teams[v.tm].name}`;
-    v.over = Math.random() < 0.25;
-  } // "over" = the decision changes
-  if (delay <= 0) varAnnounce();
+    v.over = !!v.foul;
+  } else {
+    v.reason = 'Was it a foul?';
+    v.over = !!v.clean;
+  }
+  varAnnounce();
 }
+const metres = (d) => (Math.abs(d) < 0.1 ? 'level' : `${Math.abs(d).toFixed(1)} m`);
 function varAnnounce() {
   const v = state.varPending;
   v.ph = 1;
@@ -87,7 +79,7 @@ function varStep(dt) {
   }
   if (v.ph === 1 && state.varT >= 3.6) {
     v.ph = 2;
-    state.varT = 0;
+    state.varT = v.kind === 'off' || v.seen || v.off ? -0.7 : 0; // longer when there are lines to look at
     varDecide(v);
     return;
   }
@@ -103,11 +95,13 @@ function varDecide(v) {
   if (v.ch != null && v.over && state.chal) state.chal[v.ch]++;
   if (v.kind === 'goal') {
     if (!v.over) {
-      banner('Goal stands', 'VAR check complete', v.t === 0 ? 'h' : 'a', 1.8);
-      commEv('varRes', { kind: 'goal', ok: 1 });
+      if (v.seen) showOffLines(v.seen.line, v.seen.x);
+      banner(v.seen ? 'Not offside' : 'Goal stands', v.seen ? 'VAR: the goal stands' : 'VAR: nothing wrong with it', v.t === 0 ? 'h' : 'a', 2.4);
+      commEv('varRes', { kind: 'goal', ok: 1, on: v.seen ? 1 : 0 });
       return;
     }
-    const why = v.hand ? 'Handball' : v.reason === 'Possible offside' ? 'Offside' : 'Foul in the build-up';
+    const why = v.hand ? 'Handball' : 'Offside';
+    if (!v.hand) showOffLines(v.off.line, v.off.x);
     state.score[v.t] = Math.max(0, state.score[v.t] - 1);
     updateBoard();
     if (v.p >= 0) {
@@ -209,10 +203,12 @@ function varDecide(v) {
       commEv('varRes', { kind: 'pen', ok: 0 });
     }
   } else if (v.kind === 'off') {
-    if (!v.over) banner('Offside stands', 'VAR check complete', '', 1.8);
+    showOffLines(v.line, v.px);
+    commEv('varRes', { kind: 'off', ok: v.over ? 0 : 1 });
+    if (!v.over) banner('Offside', `VAR: offside by ${metres(Math.max(v.by, 0.1))}`, '', 2.4);
     else {
       state.offN[v.att] = Math.max(0, state.offN[v.att] - 1);
-      banner('Onside!', 'VAR: the offside is overturned', v.att === 0 ? 'h' : 'a', 2);
+      banner('Not offside', 'VAR: the flag was wrong', v.att === 0 ? 'h' : 'a', 2.4);
       sfx.whistle(1);
     }
   } else {
@@ -241,6 +237,10 @@ function varResume(v) {
     if (state.halfDue) {
       state.halfDue = false;
       halftime();
+      return;
+    }
+    if (v.off && !v.hand) {
+      restart(1 - v.t, clamp(v.off.x, -FL + 1, FL - 1), clamp(v.off.z, -FW + 1, FW - 1), 'Free kick');
       return;
     }
     const def = 1 - v.t,
@@ -274,4 +274,4 @@ function varResume(v) {
   if (v.owner >= 0 && all[v.owner] && !all[v.owner].off) take(all[v.owner]);
 }
 
-export { startVAR, varFree, varHalf, varStep, varUse };
+export { startVAR, varStep };

@@ -68,7 +68,7 @@ LIV: Alisson, Alexander-Arnold, Robertson, Van Dijk, Hyypiä, Thiago, Dalglish, 
 CHE: Petr Čech, Ivanović, Ashley Cole, Marcel Desailly, R. Carvalho, Kanté, Willian, Lampard, Hasselbaink, Eden Hazard, Drogba, John Terry, Cucurella, Enzo Fernández, Essien, Gianfranco Zola
 TOT: Lloris, Kyle Walker, Danny Rose, Alderweireld, Vertonghen, Dembélé, Son Heung-min, Gascoigne, Harry Kane, Maddison, Bale, C. Romero, Udogie, Modrić, Hoddle, Jimmy Greaves
 NEW: Shay Given, Trippier, Dan Burn, Botman, Schär, B. Guimarães, Rob Lee, Tonali, Alan Shearer, Beardsley, Ginola, Coloccini, John Beresford, Joelinton, Cabaye, Isak
-BAY: Neuer, Lahm, Lizarazu, Beckenbauer, Hummels, Kimmich, Ribéry, Goretzka, Lewandowski, Robben, Coman, J. Boateng, Alaba, Schweinsteiger, Musiala, Gerd Müller
+BAY: Kahn, Lahm, Lizarazu, Beckenbauer, Hummels, Kimmich, Ribéry, Goretzka, Lewandowski, Robben, Coman, J. Boateng, Alaba, Schweinsteiger, Musiala, Gerd Müller
 BVB: Weidenfeller, Piszczek, Dedê, Schlotterbeck, Hummels, Bender, Jadon Sancho, Dahoud, Haaland, Rosický, Reus, Subotić, Schmelzer, Gündoğan, Bellingham, Lewandowski
 LEV: Leno, Frimpong, Grimaldo, Jonathan Tah, Lúcio, Granit Xhaka, Zé Roberto, Andrich, Kirsten, Wirtz, Kai Havertz, Tapsoba, Hincapié, Palacios, Ballack, Kießling
 RBL: Gulácsi, Henrichs, Halstenberg, Orbán, Upamecano, Konaté, Dani Olmo, Haidara, Poulsen, Forsberg, Timo Werner, Gvardiol, Raum, Laimer, Szoboszlai, Openda

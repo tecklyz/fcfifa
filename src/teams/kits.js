@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CLUBS, K, W } from '../game.js';
+import { BDO, CLUBS, K, W } from '../game.js';
 
 const clubIdx = (code) => CLUBS.findIndex((c) => c.abbr === code),
-  clubOf = (code) => CLUBS[clubIdx(code)] || { name: code, rating: 75, home: { body: W, shorts: W } };
+  clubOf = (code) =>
+    (code === BDO.abbr ? BDO : CLUBS[clubIdx(code)]) || { name: code, rating: 75, home: { body: W, shorts: W } };
 const teams = [
   { dir: 1, players: [] },
   { dir: -1, players: [] },

@@ -53,7 +53,7 @@ const ballMaps = (() => {
     const l = Math.hypot(...c);
     return c.map((x) => x / l);
   });
-  const C = [...V.map((v) => [v, 1.26, 1]), ...F.map((v) => [v, 1, 0])];
+  const C = [...V.map((v) => [v, 1.08, 1]), ...F.map((v) => [v, 1, 0])];
   const W = 1024,
     H = 512,
     col = document.createElement('canvas'),
@@ -86,17 +86,14 @@ const ballMaps = (() => {
         } else if (d < d2) d2 = d;
       }
       const edge = d2 - d1,
-        seam = 1 - smooth(0.006, 0.03, edge),
+        seam = 1 - smooth(0.008, 0.036, edge),
         k = (j * W + i) * 4,
         n = (Math.random() - 0.5) * 10;
       let r, g, b;
       if (pent) {
-        r = g = b = 30;
-        b += 6;
+        r = g = b = 14;
       } else {
-        r = 242;
-        g = 242;
-        b = 236;
+        r = g = b = 252;
       }
       r = lerp(r, 90, seam * 0.85) + n;
       g = lerp(g, 92, seam * 0.85) + n;
@@ -123,7 +120,11 @@ const ballMesh = new THREE.Mesh(
   new THREE.MeshPhysicalMaterial({
     map: ballMaps.map,
     bumpMap: ballMaps.bump,
-    bumpScale: 0.6,
+    bumpScale: 0.45,
+    // a little light of its own keeps the white panels white in the shade
+    emissive: 0xffffff,
+    emissiveMap: ballMaps.map,
+    emissiveIntensity: 0.16,
     roughness: 0.42,
     clearcoat: 0.55,
     clearcoatRoughness: 0.35,
@@ -132,8 +133,8 @@ const ballMesh = new THREE.Mesh(
 ballMesh.castShadow = true;
 scene.add(ballMesh);
 const ballBlob = new THREE.Mesh(
-  new THREE.CircleGeometry(BR * 1.35, 24),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }),
+  new THREE.CircleGeometry(BR * 1.45, 24),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
 );
 ballBlob.rotation.x = -Math.PI / 2;
 scene.add(ballBlob);

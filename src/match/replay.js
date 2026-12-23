@@ -23,7 +23,6 @@ import {
   sfx,
   shirtN,
   show,
-  startVAR,
   state,
   teams,
   trickCode,
@@ -33,64 +32,21 @@ import {
 /* ---------- Goal celebration and replay ---------- */
 const GOAL_T = 3.8,
   REC = [],
+  REC_N = 20, // numbers kept per player and frame; 14-17 are the keeper's pose, 18 the thrower's hands, 19 a header
   REC_MAX = 6,
   REPLAY_CLIP = 4.2,
   REPLAY_RATE = 0.6;
 const CLIPS = []; // one saved replay per goal, in the order the goals went in, so they can be rewatched at full time
 let recT = 0;
-// Scorer sprints toward the crowd, then drops to his knees and slides along the grass
-function celebStep(p, dt) {
-  const c = p.celeb;
-  c.t += dt;
-  if (c.gk) {
-    const v = c.t < 1.45 ? 7 : c.t < 1.7 ? 7 * (1 - (c.t - 1.45) / 0.25) : 0,
-      a = Math.atan2(c.dz, c.dx) + Math.sin(c.t * 3.2) * 0.45 * (c.t < 1.45 ? 1 : 0);
-    p.vel.x = Math.cos(a) * v;
-    p.vel.z = Math.sin(a) * v;
-    if (c.t < 1.7) p.facing = a;
-    return;
-  }
-  if (c.point || c.dance) {
-    const run = 7.2,
-      v = c.t < 0.9 ? run : c.t < 1.1 ? run * (1 - (c.t - 0.9) / 0.2) : 0;
-    p.vel.x = c.dx * v;
-    p.vel.z = c.dz * v;
-    if (c.t < 1.1) p.facing = Math.atan2(c.dz, c.dx);
-    return;
-  }
-  if (c.siu) {
-    const run = 7.2,
-      v = c.t < 0.9 ? run : c.t < 1.1 ? run * (1 - (c.t - 0.9) / 0.2) : 0;
-    p.vel.x = c.dx * v;
-    p.vel.z = c.dz * v;
-    if (c.t < 1.1) p.facing = Math.atan2(c.dz, c.dx);
-    else {
-      if (c.f0 === undefined) c.f0 = p.facing;
-      const u = clamp((c.t - 1.1) / 0.45, 0, 1);
-      p.facing = c.f0 + Math.PI * u * u * (3 - 2 * u);
-    }
-    if (!c.said && c.t >= 1.55) {
-      c.said = true;
-      sfx.roar();
-      banner('SIUUU!', `#${shirtN(p.num)} ${teams[p.team].name}`, p.team === 0 ? 'h' : 'a', 2.2);
-    }
-    return;
-  }
-  const run = 7.6,
-    v = c.t < 0.85 ? run : run * Math.max(0, 1 - (c.t - 0.85) / 1.15);
-  p.vel.x = c.dx * v;
-  p.vel.z = c.dz * v;
-  p.facing = Math.atan2(c.dz, c.dx);
-}
 // Every rendered frame of open play is kept for the last few seconds so a goal can be replayed
 function recFrame(dt) {
   recT += dt;
   const m = state.mode;
   if (!(m === 'play' || m === 'fk' || m === 'sp')) return;
   if (state.goalTimer > 0 && state.goalTimer < (state.goalT0 || GOAL_T) - 1.1) return;
-  const P = new Float32Array(all.length * 14);
+  const P = new Float32Array(all.length * REC_N);
   all.forEach((p, i) => {
-    const o = i * 14;
+    const o = i * REC_N;
     P[o + 13] = p.trick ? p.trick.t + trickCode(p.trick) * 100 : 0;
     P[o] = p.pos.x;
     P[o + 1] = p.pos.z;
@@ -105,6 +61,9 @@ function recFrame(dt) {
     P[o + 10] = Math.max(0, p.slide || 0);
     P[o + 11] = Math.max(0, p.stun || 0);
     P[o + 12] = p.off ? 1 : 0;
+    P[o + 18] = p.thr || 0;
+    P[o + 19] = Math.max(0, p.header || 0);
+    if (p.gkP) P.set(p.gkP, o + 14);
   });
   REC.push({ t: recT, P, b: [ball.pos.x, ball.pos.y, ball.pos.z], o: ball.owner ? all.indexOf(ball.owner) : -1 });
   while (REC.length && recT - REC[0].t > REC_MAX) REC.shift();
@@ -186,10 +145,6 @@ function endReplay() {
   if (net.on && net.host) netSend(true);
 }
 function afterGoal() {
-  if (state.varPending && state.varPending.kind === 'goal' && state.mode !== 'var') {
-    startVAR(0);
-    return;
-  }
   state.mode = 'play';
   if (state.clock >= matchEnd()) {
     fullTime();
@@ -213,7 +168,7 @@ function replayApply(dt) {
     b = F[Math.min(r.idx + 1, F.length - 1)],
     f = b.t > a.t ? clamp((tt - a.t) / (b.t - a.t), 0, 1) : 0;
   all.forEach((p, i) => {
-    const o = i * 14;
+    const o = i * REC_N;
     const tk = b.P[o + 13] > 0 ? b.P[o + 13] : a.P[o + 13],
       tc = Math.floor(tk / 100);
     p.trickB = tc;
@@ -232,6 +187,11 @@ function replayApply(dt) {
     p.skDur = SK[p.skK].dur;
     p.slide = a.P[o + 10];
     p.stun = a.P[o + 11];
+    p.save = null;
+    p.thr = a.P[o + 18];
+    p.header = a.P[o + 19];
+    p.gkP = [14, 15, 16, 17].map((k) => lerp(a.P[o + k], b.P[o + k], f));
+    if (!p.gkP.some(Boolean)) p.gkP = null;
     p.mesh.visible = !(a.P[o + 12] > 0);
   });
   const ox = ball.pos.x,
@@ -257,7 +217,6 @@ export {
   REC,
   REPLAY_RATE,
   afterGoal,
-  celebStep,
   clipNow,
   endReplay,
   recFrame,

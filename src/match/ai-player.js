@@ -6,6 +6,9 @@ import {
   accel,
   aiGK,
   aiOwner,
+  inHands,
+  lerpAngle,
+  saveStep,
   all,
   ball,
   chaseBall,
@@ -21,6 +24,9 @@ import {
   slideTackle,
   state,
   steer,
+  lerp,
+  smooth,
+  slotZ,
 } from '../game.js';
 
 function aiPlayer(p, dt) {
@@ -36,6 +42,16 @@ function aiPlayer(p, dt) {
       else accel(p, 0, 0, dt);
       return;
     }
+  }
+  if (p.role === 'GK') {
+    p.square = false;
+    if (p.save) {
+      saveStep(p, dt);
+      return;
+    }
+    p.gkP = null;
+    // with the ball in his hands he turns up the pitch
+    if (ball.owner === p && inHands(p)) p.facing = lerpAngle(p.facing, dir > 0 ? 0 : Math.PI, 1 - Math.exp(-5 * dt));
   }
   if (p.stun > 0) {
     accel(p, 0, 0, dt);
@@ -93,6 +109,12 @@ function aiPlayer(p, dt) {
       return;
     }
   }
+  const s = shapeSpot(p, ours);
+  steer(p, s.x, s.z, sp * (ours && p.role === 'FWD' ? 1 : 0.8), dt);
+}
+// where he belongs when he has nothing else to do
+function shapeSpot(p, ours) {
+  const dir = p.T.dir;
   // keep the shape: defenders shift less with the ball than midfielders and forwards
   const ba = ball.pos.x * dir,
     sh = { DEF: [0.42, 0.4], MID: [0.55, 0.5], FWD: [0.6, 0.55] }[p.role] || [0.55, 0.5];
@@ -101,14 +123,26 @@ function aiPlayer(p, dt) {
     mp = MENT_PUSH[M] * mentWeight(p.team, p.role, p.f.z);
   if (ours) {
     a = p.f.a + 10 + ba * sh[0] + (p.role === 'FWD' ? 8 : 0) + mp * 1.1;
-    z = p.f.z * (1.15 + (M >= 3 ? 0.12 : 0)) + ball.pos.z * 0.25;
-    if (offsideOn && !state.pensOnly) a = Math.min(a, Math.max(offLineA(p.team), ba, 0) - 0.7);
+    z = slotZ(p.f, dir) * (1.15 + (M >= 3 ? 0.12 : 0)) + ball.pos.z * 0.25;
+    // the back line steps up behind the attack, the centre backs as far as the halfway line
+    if (p.role === 'DEF') a = Math.max(a, lerp(a, -1.5 + Math.min(0, mp), smooth(-15, 18, ba)));
+    if (offsideOn && !state.pensOnly) {
+      // forwards wait on the last man's shoulder and now and then set off too early
+      const early = p.role === 'FWD' ? Math.max(0, Math.sin(state.time * 1.2 + p.phase * 2.3) - 0.3) * 3.6 : 0;
+      const line = Math.max(offLineA(p.team), ba, 0) - 0.7;
+      if (p.role === 'FWD') a = Math.max(a, Math.min(line, ba + 26 + Math.min(0, mp)));
+      a = a > line - 1 ? line + early : a;
+    }
   } else {
     a = p.f.a + ba * sh[1] - 3 + mp * 0.8;
-    z = p.f.z * (0.8 - (M <= 1 ? 0.1 : 0)) + ball.pos.z * 0.35;
+    // the back line stays a little behind the ball: high while it's far away, dropping off as it comes closer
+    // and the others stay in front of it: midfield just ahead, forwards ready for the counter-attack
+    const back = clamp(ba - 14, -41, -5) + Math.min(0, mp);
+    a = Math.max(a, back + ({ MID: 8, FWD: 20 }[p.role] || 0));
+    z = slotZ(p.f, dir) * (0.8 - (M <= 1 ? 0.1 : 0)) + ball.pos.z * 0.35;
   }
   z += Math.sin(state.time * 0.6 + p.phase) * 1.6;
-  steer(p, clamp(a, -FL + 6, FL - 5) * dir, clamp(z, -FW + 3, FW - 3), sp * 0.8, dt);
+  return { x: clamp(a, -FL + 6, FL - 5) * dir, z: clamp(z, -FW + 3, FW - 3) };
 }
 
-export { aiPlayer };
+export { aiPlayer, shapeSpot };

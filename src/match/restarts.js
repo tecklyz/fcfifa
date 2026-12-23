@@ -1,4 +1,6 @@
 import {
+  celebFor,
+  isSiu,
   BR,
   FL,
   FW,
@@ -28,8 +30,7 @@ import {
   take,
   teams,
   updateBoard,
-  varFree,
-  varUse,
+  slotZ,
 } from '../game.js';
 
 /* ---------- Restarts ---------- */
@@ -43,7 +44,7 @@ function placeFormation(kickTeam) {
         continue;
       }
       let a = Math.min(p.f.a, -0.8),
-        z = p.f.z;
+        z = slotZ(p.f, dir);
       // the side not kicking off stays outside the centre circle
       if (kickTeam !== undefined && ti !== kickTeam && p.role !== 'GK') {
         const r = Math.hypot(a, z);
@@ -65,7 +66,7 @@ function placeFormation(kickTeam) {
 }
 function kickoff(ti) {
   REC.length = 0;
-  state.offs = null;
+  state.offs = state.missOff = state.passOff = state.lastOn = null;
   clearTricks();
   placeFormation(ti);
   const T = teams[ti],
@@ -147,32 +148,16 @@ function goal(scorerTeam) {
       dx = -gd * 0.55,
       dz = sz * (Math.abs(hero.pos.z) > FW - 8 ? -0.4 : 1),
       m = Math.hypot(dx, dz);
-    // the #7 of these clubs does the jump-spin-and-land celebration when he scores for you
-    const hA = idA(hero),
-      hN = idN(hero);
-    const siu = hN === 7 && hero.team === net.me && ['MUN', 'RMA', 'NAS', 'JUV', 'POR', 'TEC'].includes(hA);
-    // the #10 of these clubs points both index fingers to the sky
-    const point = !siu && hN === 10 && hero.team === net.me && ['MIA', 'BAR', 'ARG', 'PSG', 'TEC'].includes(hA);
-    // Brazil's scorer dances (and teammates join in when they arrive)
-    const dance = !siu && !point && (hA === 'BRA' || (hA === 'TEC' && hN === 6));
-    // France's #9 stands still with his arms crossed
-    const arms = !siu && !point && hN === 9 && hA === 'FRA';
-    // a keeper who scores does the aeroplane, then drops to his knees with both gloves in the air
-    const gk = hero.role === 'GK';
-    hero.celeb = {
-      t: 0,
-      dx: dx / m,
-      dz: dz / m,
-      siu: siu && !gk,
-      point: point && !gk,
-      dance: dance && !arms && !gk,
-      arms: arms && !gk,
-      gk,
-    };
+    // his own celebration; a keeper who scores does the aeroplane, then drops to his knees with both gloves in the air
+    const c = celebFor(idA(hero), idN(hero)),
+      gk = hero.role === 'GK',
+      siu = !gk && isSiu(c);
+    // runners circle towards the middle of the pitch
+    hero.celeb = { t: 0, dx: dx / m, dz: dz / m, turn: -Math.sign(dx * dz) || 1, ...c, gk };
     state.siuGoal = siu;
     hero.slide = 0;
     hero.stun = 0;
-    if (siu) state.goalTimer = GOAL_T + 0.9;
+    state.goalTimer = GOAL_T + (siu ? 0.9 : 0.6);
   }
   state.goalT0 = state.goalTimer;
   const who = k && k.team === scorerTeam ? `${tagOf(k)} · ${T.name}` : `Own goal · ${T.name}`;
@@ -190,7 +175,7 @@ function goal(scorerTeam) {
   } catch (e) {}
   state.gls = state.gls || {};
   if (ki >= 0) state.gls[ki] = (state.gls[ki] || 0) + 1;
-  const gKind = state.goalKind || (k && k.header > 0 ? 'header' : 'open');
+  const gKind = state.goalKind || (k && state.headed?.p === k && state.time - state.headed.time < 1.5 ? 'header' : 'open');
   commEv('goal', { p: ki, t: scorerTeam, own, siu: siuY ? 1 : 0, g: ki >= 0 ? state.gls[ki] : 0, kind: gKind });
   state.goalKind = null;
   let evI = -1;
@@ -211,18 +196,19 @@ function goal(scorerTeam) {
     state.assistFor = null;
     state.passFrom = null;
   } catch (e) {}
-  if (gKind !== 'pen' && gKind !== 'fk' && varFree()) {
-    varUse();
-    state.varPending = { kind: 'goal', t: scorerTeam, p: ki, hand: handGoal, ev: evI };
-  }
+  // what really happened, in case it's challenged: a missed offside or a handball. seen: where the scorer was when it was played to him
+  const mo = state.missOff,
+    seen = own || !k ? null : state.lastOn?.p === k ? state.lastOn : state.passOff?.at.get(k) || null;
   state.lastGoal = {
     t: scorerTeam,
     p: ki,
     hand: handGoal,
     ev: evI,
-    auto: !!(state.varPending && state.varPending.kind === 'goal'),
+    off: mo && mo.p.team === scorerTeam && !own && state.time - mo.time < 20 ? mo : null,
+    seen,
     done: false,
   };
+  state.missOff = null;
 }
 
 export { goal, kickoff, placeFormation, restart };

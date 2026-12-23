@@ -92,39 +92,64 @@ for b in range(36):
 grow=target-rad; grow=smooth(grow[:,None],8)[:,0]
 shirt=c+cn*(.012+.012*ss(1.05,.88,Y)*(arm<.5)+.006+.012*ss(.02,.17,1.51-Y)*(arm>.5))[:,None]; shirt[:,[0,2]]*=(1+grow/np.maximum(rad,.02))[:,None]
 shirt+=cn*fold(c,.003*ss(1.42,1.1,Y)+.001)[:,None]
+lim=1.584-.34*np.clip(np.abs(shirt[:,0])-.075,0,None); over=shirt[:,1]-lim   # shoulders slope down from the neck
+shirt[:,1]-=np.where((Y>1.45)&(over>-.01),np.clip(over+.01,0,None)*.75,0)
 low=ss(.98,.86,Y)*(arm<.5); shirt[:,[0,2]]+=smooth(shirt,10)[:,[0,2]]*0
 # shorts: wide at the hem
 sh=smooth(Q,10); sn=normals(sh,tri); shorts=sh+sn*(.007+.024*ss(.9,.66,Y))[:,None]+sn*fold(sh,.003*ss(.98,.8,Y))[:,None]
 for s in(-1,1): m=(leg>.5)&(X*s>0)&(Y<.86); shorts[m,0]=s*np.maximum(shorts[m,0]*s,.002)
 so=smooth(Q,3); snn=normals(so,tri); sock=so+snn*(.0045+.0035*ss(.385,.395,Y))[:,None]
 neck=np.where(Y>1.615,-.05,np.linalg.norm(np.stack([X,np.minimum(Y-1.575,0),Z+.012],1),axis=1)-.076)
-nk=np.where((arm<.4)&(Y>1.3),neck,.5)
+m=(Y>1.578)&(Y<1.612)&(arm<.1); cz=Z[m].mean(); an=np.arctan2(X[m],Z[m]-cz); rr=np.hypot(X[m],Z[m]-cz); NA=28; rows=10; A2=np.linspace(-np.pi,np.pi,NA,endpoint=False)
+ring=np.array([np.median(rr[np.argsort(np.abs(np.angle(np.exp(1j*(an-a)))))[:5]]) for a in A2]); ring=np.minimum(ring,.07)
+for _ in range(3): ring=(np.roll(ring,1)+ring+np.roll(ring,-1))/3
+
+# the shirt closes around the neck: seen from a point inside the chest it is cut along a cone, then a yoke joins the cut to the collar
+CA=np.array([0,1.44,cz]); d_=shirt-CA; elv=np.arctan2(d_[:,1],np.hypot(d_[:,0],d_[:,2])); azi=np.arctan2(d_[:,0],d_[:,2])
+E0=lambda a:np.radians(46+9*np.cos(a)*-1)            # higher at the back than at the front
+nk=np.where((arm<.4)&(Y>1.3),elv-E0(azi),-.5)
+nk=-nk                                             # >0 = shirt
 seam=np.where(Y>1.2,np.abs(X)-(.168+.02*ss(1.5,1.35,Y)),np.where(arm>.5,.1,-.1)); bodyside=np.where(arm>.6,np.abs(X)-.168,seam); seam=np.where(arm<.05,-np.abs(bodyside)-.001,bodyside); seam=np.where((arm>.5)&(Y<1.36),.1,seam)
 top=Y-.875; notleg=np.where(arm>.5,1,Y-.875)
 hem=1.335; wrist=.965
 P0={}
 skin=Q+N0*.0
-P0['chest']=part(shirt,[notleg,nk,-seam+.003],1500)
-P0['collar']=part(shirt+cn*.0025,[np.where(arm<.4,.011-nk,-1),nk+.002],260)
+P0['chest']=part(shirt,[notleg,nk,-seam+.014],1500)
+def ray(a,el): # where a ray from the chest point meets the shirt
+    D=np.array([np.sin(a)*np.cos(el),np.sin(el),np.cos(a)*np.cos(el)]); t=tri[(shirt[tri][:,:,1].max(1)>1.4)]
+    p0,e1,e2=shirt[t[:,0]],shirt[t[:,1]]-shirt[t[:,0]],shirt[t[:,2]]-shirt[t[:,0]]; h=np.cross(D,e2); q=(e1*h).sum(1); q=np.where(abs(q)<1e-12,1e-12,q); f=1/q; r=CA-p0; u=f*(r*h).sum(1); g=np.cross(r,e1); v=f*(g@D); k=f*(e2*g).sum(1)
+    ok=(u>=-1e-6)&(v>=-1e-6)&(u+v<=1+1e-6)&(k>0); return CA+D*k[ok].max()
+NB=36; B2=np.linspace(-np.pi,np.pi,NB,endpoint=False); rg=np.interp(B2,np.r_[A2,np.pi],np.r_[ring,ring[0]])
+outer=np.array([ray(a,E0(a)-.13) for a in B2]); cut=np.array([ray(a,E0(a)+.02) for a in B2])
+yb=1.567-.0165*np.cos(B2)+.011*np.sin(B2)**2                          # bottom of the collar: 1.549 in front, 1.582 behind
+at=lambda gap,y:np.stack([np.sin(B2)*(rg+gap),y,cz+np.cos(B2)*(rg+gap)],1)
+base_=at(.0125,yb); up=np.array([0,1.,0])
+def loft(rows): # rows of rings to triangles, facing out
+    n=len(rows); q=np.vstack(rows); t=[]
+    for r in range(n-1):
+        for k in range(NB): m=(k+1)%NB; o=r*NB; t+=[[o+k,o+m,o+NB+k],[o+m,o+NB+m,o+NB+k]]
+    w=np.zeros((len(q),13)); w[:,1]=1; return q,np.array(t),w
+smr=lambda R:(np.roll(R,1,0)+2*R+np.roll(R,-1,0))/4
+cut=smr(cut); outer=outer+(outer-CA)/np.linalg.norm(outer-CA,axis=1,keepdims=True)*.0012
+mid=(cut+base_)/2-up*.004
+yoke=loft([outer,cut+(cut-CA)*.012,mid,base_])
+q_,t_,w_=P0['chest']; P0['chest']=(np.vstack([q_,yoke[0]]),np.vstack([t_,yoke[1]+len(q_)]),np.vstack([w_,yoke[2]]))
+P0['collar']=loft([at(.0165,yb-.004),at(.0165,yb+.004),at(.0135,yb+.019),at(.0115,yb+.0215),at(.0085,yb+.0195),at(.0075,yb-.004)])
 armf=np.where(arm>.3,1.,-1.)
-P0['sleeve']=part(shirt,[seam+.003,Y-hem],420)
-P0['sleeveL']=part(shirt-cn*(.013*ss(1.34,1.0,Y))[:,None]*1,[seam+.003,Y-wrist],900)
+P0['sleeve']=part(shirt,[seam+.013,Y-hem],420)
+P0['sleeveL']=part(shirt-cn*(.013*ss(1.34,1.0,Y))[:,None]*1,[seam+.013,Y-wrist],900)
 P0['arms']=part(skin,[np.where(arm>.6,hem+.03-Y,-1)],2600)
 P0['glove']=part(smooth(Q,1)+N0*.005,[np.where(fore>.6,wrist+.03-Y,-1)],1500)
-P0['neck']=part(skin,[np.where(arm<.3,.012-nk,-1),1.6-Y],400)
 # the top of the neck: carries the neck's own outline up inside the jaw
-m=(Y>1.578)&(Y<1.612)&(arm<.1); cz=Z[m].mean(); an=np.arctan2(X[m],Z[m]-cz); rr=np.hypot(X[m],Z[m]-cz); NA=28; rows=7; A2=np.linspace(-np.pi,np.pi,NA,endpoint=False)
-ring=np.array([np.median(rr[np.argsort(np.abs(np.angle(np.exp(1j*(an-a)))))[:5]]) for a in A2]); ring=np.minimum(ring,.07)
-for _ in range(3): ring=(np.roll(ring,1)+ring+np.roll(ring,-1))/3
 print('neck ring',ring.min().round(3),ring.max().round(3),cz.round(3))
 qn=[];wn=[];tn=[]
 for r_ in range(rows):
-    u=r_/(rows-1); yy=1.585+.105*u; sc_=1.0-.12*u
+    u=r_/(rows-1); yy=1.52+.17*u; v=max(0,(yy-1.585)/.105); sc_=1.0-.12*v
     for a,rad_ in zip(A2,ring):
-        qn.append([np.sin(a)*rad_*sc_,yy,cz+.004*u+np.cos(a)*rad_*sc_]); w=np.zeros(13); h=ss(1.585,1.68,yy); w[1]=1-h; w[2]=h; wn.append(w)
+        qn.append([np.sin(a)*rad_*sc_,yy,cz+.004*v+np.cos(a)*rad_*sc_]); w=np.zeros(13); h=ss(1.585,1.68,yy); w[1]=1-h; w[2]=h; wn.append(w)
 for r_ in range(rows-1):
     for a in range(NA): b=(a+1)%NA; o=r_*NA; tn+=[[o+a,o+b,o+NA+a],[o+b,o+NA+b,o+NA+a]]
-q_,t_,w_=P0['neck']; P0['neck']=(np.vstack([q_,qn]),np.vstack([t_,np.array(tn)+len(q_)]),np.vstack([w_,wn]))
+P0['neck']=(np.array(qn),np.array(tn),np.array(wn))   # goes straight down inside the collar
 P0['shorts']=part(shorts,[np.where(arm>.4,-1,Y-.64),1.0-Y],1000)
 P0['legs']=part(skin,[np.where(arm>.4,-1,.72-Y),Y-.36],1000)
 P0['socks']=part(sock,[np.where(arm>.4,-1,.40-Y),Y-.055],800)

@@ -1,5 +1,7 @@
 import {
+  BDO,
   accel,
+  cardKey,
   cardOf,
   clamp,
   clubOf,
@@ -9,6 +11,7 @@ import {
   luMap,
   natPos,
   posOf,
+  rankedOvr,
   roleOfNum,
   saveRatings,
   upg,
@@ -28,25 +31,28 @@ function steer(p, tx, tz, spd, dt) {
   }
   accel(p, vx, vz, dt);
 }
-/* ---------- OVR: every player has a rating from 110 to 130 (higher is better) ---------- */
-// Tecklyz are all 130. The star 7s, 10s and 9s are 129. Real Madrid 119–129; everyone else 110–128 depending on the club.
+/* ---------- OVR: every player starts with a rating from 110 to 124; ranking up takes him to 129, the elite rank to 130 ---------- */
+// Tecklyz and the star 7s, 10s and 9s are 124. Real Madrid 119–124; everyone else 110–124 depending on the club.
+const BASE_MAX = 124;
 const OVR_STAR = { MUN: 7, RMA: 7, NAS: 7, JUV: 7, POR: 7, BAR: 10, MIA: 10, ARG: 10, MCI: 9, NOR: 9 };
 const ovrCache = new Map();
 // a card keeps the player's full rating, even when he's from your own starter club (whose own squad is rated 92–100)
-function cardOvr(a, n) {
-  const u = saveRatings() && upg[a + '#' + n];
-  return Math.min(130, fullOvr(a, n) + ((u && u.rk) || 0));
+// what a card is rated before ranking up: c.o when the draft gave him another rating than he has in his team
+const cardBase = (c) => c.o || fullOvr(c.a, c.n);
+function cardOvr(num) {
+  const c = cardOf(num);
+  return rankedOvr(cardBase(c), saveRatings() && upg[cardKey(c)]);
 }
 function ovrFor(abbr, num) {
   const c = cardOf(num);
-  if (c) return cardOvr(c.a, c.n);
+  if (c) return cardOvr(num);
   {
     const o = h2hOppOvr(abbr, num);
     if (o) return o;
   }
   const b = ovrBase(abbr, num),
     u = saveRatings() && upg[abbr + '#' + num];
-  return u ? Math.min(130, b + (u.rk || 0)) : b;
+  return rankedOvr(b, u);
 }
 // your starter club's own players (My Club) are rated 92–100: draft better ones to improve the team
 function starterOvr(a, n) {
@@ -58,7 +64,7 @@ function starterOvr(a, n) {
 function ovrBase(abbr, num) {
   {
     const c = cardOf(num);
-    if (c) return fullOvr(c.a, c.n);
+    if (c) return cardBase(c);
   }
   {
     let mine = null;
@@ -75,17 +81,14 @@ function fullOvr(abbr, num) {
   if (c0) return c0;
   let v;
   const role = roleOfNum(abbr, num);
-  if (abbr === 'TEC') v = 130;
-  else if (OVR_STAR[abbr] === num) v = 129;
-  else if (abbr === 'BAY' && num === 1) v = 129;
-  else if (abbr === 'GER' && num === 1) v = 130;
+  if (abbr === 'TEC' || abbr === BDO.abbr || OVR_STAR[abbr] === num || ((abbr === 'BAY' || abbr === 'GER') && num === 1)) v = BASE_MAX;
   else {
     let h = 11;
     for (const ch of key) h = (h * 131 + ch.charCodeAt(0)) >>> 0;
     const noise = (h % 9) - 4;
     const r = (clubOf(abbr) || {}).rating || 75,
       lo = abbr === 'RMA' ? 119 : 110,
-      hi = 128;
+      hi = BASE_MAX;
     const centre = abbr === 'RMA' ? 124 : clamp(110 + (r - 62) * (15 / 30), 112, 125);
     v = Math.round(
       clamp(centre + noise + (role === 'FWD' ? 1 : role === 'DEF' ? -1 : 0) - (num >= 12 ? 2 : 0), lo, hi),
@@ -143,4 +146,4 @@ const ovrQ = (p) => {
   return o >= 110 ? clamp((o - 110) / 20, 0, 1) : Math.max(-0.5, (o - 110) / 40);
 }; // 0 at 110, 1 at 130; below 110 (starter players) a bit worse
 
-export { allRound, cardOvr, fullOvr, ovrBase, ovrFor, ovrP, ovrQ, posClose, starterOvr, steer };
+export { BASE_MAX, OVR_STAR, allRound, cardBase, cardOvr, fullOvr, ovrBase, ovrFor, ovrP, ovrQ, posClose, starterOvr, steer };

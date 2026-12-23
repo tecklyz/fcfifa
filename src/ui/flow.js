@@ -108,7 +108,6 @@ function startMatch(pensOnly) {
   setHud(true);
   comm.reset();
   state.gls = {};
-  state.varUsed = [false, false];
   state.varPending = null;
   state.chal = [1, 1];
   state.lastGoal = state.lastFoul = state.lastOff = state.lastBoxLoss = null;

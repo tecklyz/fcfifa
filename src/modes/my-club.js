@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import {
+  BDO,
+  bdoTag,
+  shirtOf,
+  FACE_VERSION,
   $,
   CAPT,
   CLUBS,
@@ -7,6 +11,8 @@ import {
   FORMATIONS,
   GKM,
   KM,
+  ELITE_COST,
+  ELITE_STAR,
   RANK_COST,
   RP_VAL,
   SK,
@@ -17,6 +23,8 @@ import {
   applyFormation,
   autoSkill,
   cardOf,
+  cardBase,
+  celebName,
   cardOvr,
   chip2,
   clubIdx,
@@ -31,7 +39,6 @@ import {
   dropBody,
   esc,
   formIdx,
-  fullOvr,
   heightOf,
   hexCss,
   lineups,
@@ -66,6 +73,7 @@ import {
   toHome,
   toMenu,
   upg,
+  upgKey,
   upgOf,
   upgSave,
   whenReal,
@@ -138,7 +146,7 @@ function cardStats(abbr, num) {
               ['DEF', 4],
               ['PHY', 3],
             ];
-  const u = upg[srcA(abbr, num) + '#' + srcN(num)],
+  const u = upgOf(abbr, num),
     t = u ? Math.min(TRAIN_MAX, u.tr || 0) : 0,
     TR = r === 'GK' ? { DIV: 1, HAN: 1, KIC: 1, SPD: 1 } : { PAC: 1, SHO: 1, DEF: 1, PHY: 1 };
   const sty = playOf(srcA(abbr, num), srcN(num)).card;
@@ -205,6 +213,12 @@ function portrait(p, key) {
   cam.position.set(0.2, 1.7 * h, 1.22);
   cam.lookAt(0, 1.61 * h, 0);
   r.render(sc, cam);
+  // keep the compiled shaders when a stand-in's materials are freed, or every picture compiles them again
+  for (const q of r.info.programs)
+    if (!q.kept) {
+      q.kept = true;
+      q.usedTimes++;
+    }
   const g = out.getContext('2d');
   g.clearRect(0, 0, PR_W, PR_H);
   g.imageSmoothingQuality = 'high';
@@ -322,7 +336,33 @@ function clubPortrait(num) {
 /* 3D pictures for the Draft, shop and reward cards: a stand-in of the player in his own club's kit, drawn one at a time.
    A card shows the shirt until its picture is ready. */
 const faceKey = (a, n) => 'card ' + a + '#' + n;
-const cardFace = (a, n) => prCache.get(faceKey(a, n)) || '';
+/* Ready-made pictures in public/cards, so a whole page of cards loads at once. Made by face-model/scripts/card-pictures.mjs.
+   They are used only for the face version they were made with, and only while the player still has the same name. */
+const CARDS = import.meta.env.BASE_URL + 'cards/',
+  cardFile = (a, n) => a + '-' + n + '.webp';
+let ready = {}; // 'club#number': name
+const cardsLoaded = fetch(CARDS + 'index.json?v=' + FACE_VERSION)
+  .then((r) => (r.ok ? r.json() : null))
+  .then((j) => {
+    if (j && j.version === FACE_VERSION) ready = j.players;
+  })
+  .catch(() => {}); // no ready-made pictures: they are drawn here instead
+const readyFace = (a, n) => (ready[a + '#' + n] === (nmOf(a, n) || '') ? CARDS + cardFile(a, n) + '?v=' + FACE_VERSION : '');
+const cardFace = (a, n) => prCache.get(faceKey(a, n)) || readyFace(a, n);
+// a ready-made picture that can't load is drawn here instead
+addEventListener(
+  'error',
+  (e) => {
+    const im = e.target,
+      k = im && im.dataset && im.dataset.ready;
+    if (!k) return;
+    delete ready[k];
+    delete im.dataset.ready;
+    im.dataset.face = k;
+    fillFaces();
+  },
+  true,
+);
 const kitOf = {};
 function clubKit(a, gk) {
   const k = a + gk;
@@ -363,13 +403,13 @@ function drawCardFace(a, n) {
     g = makeGhost(0, role, n, lookFor(T, { num: n, role, T })),
     kit = clubKit(a, role === 'GK');
   try {
-    g.numM.map = role === 'GK' ? numberTex(n, '#14161c') : numberTex(n, C.home.num, C.home.numStroke);
+    g.numM.map = role === 'GK' ? numberTex(shirtOf(a, n), a === BDO.abbr ? '#e8b93f' : '#14161c') : numberTex(shirtOf(a, n), C.home.num, C.home.numStroke);
     g.mesh.traverse((o) => {
       if (o.isMesh && kit.has(o.material)) o.material = kit.get(o.material);
     });
     g.T = T;
     g.mesh.scale.setScalar(heightOf(g));
-    portrait(g, faceKey(a, n));
+    return portrait(g, faceKey(a, n));
   } finally {
     scene.remove(g.mesh);
     release(g.lk);
@@ -378,40 +418,51 @@ function drawCardFace(a, n) {
   }
 }
 let faceT = null;
+const FACE_WORK = 45, // draw for about this long (ms), then let the screen update
+  FACE_WAIT = 500; // show what is ready at least this often (ms)
 function fillFaces() {
   if (faceT) return;
+  let since = 0; // when the group being drawn was started
   const step = () => {
     faceT = null;
     const L = [...document.querySelectorAll('img[data-face]')];
     if (!L.length || !realReady()) return;
-    const im = L.find((e) => {
-      const r = e.getBoundingClientRect();
-      return r.width && r.bottom > -200 && r.top < innerHeight + 300;
-    });
-    if (im) {
-      const k = im.dataset.face,
-        [a, n] = k.split('#');
+    const t0 = performance.now(),
+      near = L.filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width && r.bottom > -200 && r.top < innerHeight + 300;
+      }),
+      faceNow = (e) => cardFace(...e.dataset.face.split('#')),
+      isDone = (e) => prCache.has('card ' + e.dataset.face) || !!faceNow(e);
+    since = since || t0;
+    for (const e of near) {
+      if (isDone(e)) continue;
+      const [a, n] = e.dataset.face.split('#');
       try {
-        if (!cardFace(a, +n)) drawCardFace(a, +n);
-      } catch (e) {
-        console.warn('Card picture failed for ' + k, e);
+        drawCardFace(a, +n);
+      } catch (err) {
+        console.warn('Card picture failed for ' + e.dataset.face, err);
         prCache.set(faceKey(a, +n), '');
       }
-      const u = cardFace(a, +n);
-      for (const e of L)
-        if (e.dataset.face === k) {
-          delete e.dataset.face;
-          if (u) {
-            e.src = u;
-            e.parentElement.classList.remove('shirt');
-          }
-        }
+      if (performance.now() - t0 > FACE_WORK) break;
     }
-    faceT = setTimeout(step, im ? 16 : 250); // cards further down wait until they are scrolled to
+    // the cards on screen change together, not one by one
+    if (near.every(isDone) || performance.now() - since > FACE_WAIT) {
+      since = 0;
+      for (const e of L.filter(isDone)) {
+        const u = faceNow(e);
+        delete e.dataset.face;
+        if (u) {
+          e.src = u;
+          e.parentElement.classList.remove('shirt');
+        }
+      }
+    }
+    faceT = setTimeout(step, near.length ? 0 : 250); // cards further down wait until they are scrolled to
   };
-  faceT = setTimeout(step, 30);
+  faceT = setTimeout(step, 0);
 }
-whenReal(fillFaces);
+cardsLoaded.then(() => whenReal(fillFaces));
 const nameOfN = (abbr, num) => nmOf(srcA(abbr, num), srcN(num));
 function cardHTML(num, slotPos, k, extra = '') {
   const o = ovrFor(clubAb, num),
@@ -421,16 +472,16 @@ function cardHTML(num, slotPos, k, extra = '') {
     cd = cardOf(num);
   const off = !!slotPos && slotPos !== 'SUB' && !posClose(np, slotPos, o),
     oR = off ? Math.round(o * 0.8) : o;
-  return `<button type="button" class="pc t-${tierOf(o)}${clubSel === k ? ' sel' : ''}" data-k="${k}" data-n="${num}" ${extra}>
+  return `<button type="button" class="pc t-${tierOf(o)}${cd && cd.a === BDO.abbr ? ' bdo' : ''}${clubSel === k ? ' sel' : ''}" data-k="${k}" data-n="${num}" ${extra}>
     <span class="ovr${off ? ' oop' : ''}"${off ? ` title="Out of position: ${o} → ${oR}"` : ''}>${oR}</span><span class="pos">${np}</span>${chip2(srcA(clubAb, num))}${(() => {
-      const u = upgOf(srcA(clubAb, num), srcN(num));
+      const u = upgOf(clubAb, num);
       return (
-        (u.rk ? `<span class="rkP r${u.rk}">★${u.rk}</span>` : '') +
+        (o >= 130 && u.el ? '<span class="rkP el">★</span>' : u.rk ? `<span class="rkP r${u.rk}">★${u.rk}</span>` : '') +
         (u.tr ? `<span class="trP2">T${Math.min(TRAIN_MAX, u.tr)}</span>` : '')
       );
     })()}
     <span class="ph">${url ? `<img alt="" src="${url}">` : '<i class="spin"></i>'}</span>
-    <span class="nm">${esc(nm || 'Number ' + shirtN(num))}</span><span class="no">${cd ? esc(clubOf(cd.a).short || clubOf(cd.a).name) + ' · ' : ''}#${shirtN(num)}</span></button>${slotPos ? `<em class="slot${off ? ' off' : ''}">${slotPos}</em>` : ''}`;
+    <span class="nm${cd && cd.a === BDO.abbr && nm.length > 9 ? ' long' : ''}">${esc(nm || 'Number ' + shirtN(num))}</span><span class="no">${cd ? esc(bdoTag(cd.a, cd.n) || clubOf(cd.a).short || clubOf(cd.a).name) + ' · ' : ''}#${shirtN(num)}</span></button>${slotPos ? `<em class="slot${off ? ' off' : ''}">${slotPos}</em>` : ''}`;
 }
 function renderClub() {
   const el = $('#clubBody'),
@@ -485,9 +536,9 @@ function renderClub() {
       sk = r === 'GK' ? '—' : (SK[(pskills[sA] || {})[sN]] || SK[autoSkill(sA, sN, r)] || { name: '—' }).name,
       cd = cardOf(selNum);
     det = `<div class="pcBig">${cardHTML(selNum, '', 'big')}</div>
-      <div class="pcInfo"><h3>${esc(nameOfN(clubAb, selNum) || 'Number ' + sN)}</h3><p class="sub">${esc(clubOf(sA).name)}${cd ? ' · Draft card' : ''} · #${sN} · ${natPos(clubAb, selNum)} · OVR ${ovrFor(clubAb, selNum)}</p>
+      <div class="pcInfo"><h3>${esc(nameOfN(clubAb, selNum) || 'Number ' + sN)}</h3><p class="sub">${esc(clubOf(sA).name)}${cd ? ' · Draft card' : ''} · #${shirtN(selNum)} · ${natPos(clubAb, selNum)} · OVR ${ovrFor(clubAb, selNum)}</p>
       <div class="pcStats">${st.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>
-      <p class="sub" style="margin:8px 0 0">${play.name ? `Playstyle: <b>${play.name}</b> · ` : ''}${lk ? `Height: <b>${lk.cm} cm</b> · ` : ''}Skill move: <b>${esc(sk)}</b>${CAPT[clubAb] === selNum ? ' · <b>Captain</b>' : ''}</p>
+      <p class="sub" style="margin:8px 0 0">${play.name ? `Playstyle: <b>${play.name}</b> · ` : ''}${lk ? `Height: <b>${lk.cm} cm</b> · ` : ''}Skill move: <b>${esc(sk)}</b>${r === 'GK' ? '' : ` · Celebration: <b>${esc(celebName(sA, sN))}</b>`}${CAPT[clubAb] === selNum ? ' · <b>Captain</b>' : ''}</p>
       ${(() => {
         const line = allRound(natPos(clubAb, selNum), ovrFor(clubAb, selNum));
         return line
@@ -513,7 +564,7 @@ function renderClub() {
     )
     .join('');
   el.innerHTML = `<div class="clubHead"><div><div class="kick">My Club</div><h2 class="wcH">${chip2(clubAb)}Your club</h2></div>
-      <div class="clubCur"><span title="Spare draft players for training">🏋️ <b>${trSpare(-1).reduce((s2, x) => s2 + (x.c.cnt || 1), 0)}</b> spare</span><span title="Rank-up points">⭐ <b>${draftInv.rp || 0}</b></span></div>
+      <div class="clubCur"><span title="Spare draft players for training">🏋️ <b>${trSpare(-1).reduce((s2, x) => s2 + (x.c.cnt || 1), 0)}</b> spare</span><span title="Rank-up points">⭐ <b>${draftInv.rp || 0}</b></span><span class="elite" title="Elite rank-up points: win a World Cup, Champions League or League">${ELITE_STAR} <b>${draftInv.erp || 0}</b></span></div>
       <div class="tOvr t-${tierOf(tOvr)}"><small>Team OVR</small><b>${tOvr}</b></div></div>
     <div class="clubBar"><span class="lbl">Starter club: <b>${esc(C.name)}</b></span><button type="button" class="ibtn" id="clubChange">${clubChg ? 'Tap again: your lineup resets' : 'Change starter club'}</button>
       <div class="seg" id="clubForm">${FORMATIONS.map((F2, i) => `<button type="button" data-i="${i}" aria-pressed="${i === formIdx[0]}">${F2.name}</button>`).join('')}</div></div>
@@ -553,11 +604,11 @@ function renderClub() {
   if ($('#trGo')) $('#trGo').onclick = trConfirm;
   if ($('#trAuto'))
     $('#trAuto').onclick = () => {
-      const u = upgOf(...trPick.k.split('#').map((v, i) => (i ? +v : v))),
+      const u = upgOf(clubAb, trPick.num),
         need = TRAIN_FIB[Math.min(TRAIN_MAX, u.tr || 0)];
       let left = need;
       trPick.sel = {};
-      for (const x of trSpare(trPick.num).sort((x, y) => fullOvr(x.c.a, x.c.n) - fullOvr(y.c.a, y.c.n))) {
+      for (const x of trSpare(trPick.num).sort((x, y) => cardOvr(x.num) - cardOvr(y.num))) {
         if (left <= 0) break;
         const t = Math.min(left, x.c.cnt || 1);
         trPick.sel[x.i] = t;
@@ -565,7 +616,7 @@ function renderClub() {
       }
       renderClub();
     };
-  if ($('#upRank')) $('#upRank').onclick = () => upgDo('rk', $('#upRank').dataset.k, !!$('#upRank').dataset.card);
+  if ($('#upRank')) $('#upRank').onclick = () => upgDo('rk', +$('#upRank').dataset.n);
   sellWire(el, renderClub, (v, nm) => {
     clubSel = null;
     clubMsg = `Sold ${nm} for 💠 ${fmtShards(v)}.`;
@@ -576,7 +627,7 @@ function renderClub() {
       const n = +$('#upFeed').dataset.n,
         c = cardOf(n);
       if (!c) return;
-      const v = RP_VAL[fullOvr(c.a, c.n)] || 20;
+      const v = RP_VAL[cardBase(c)] || 20;
       if ((c.cnt || 1) > 1) c.cnt--;
       else c.gone = true;
       draftInv.rp = (draftInv.rp || 0) + v;
@@ -662,15 +713,18 @@ const trSpare = (exNum) =>
       (x) => !x.c.gone && x.num !== exNum && !Object.values(lineups).some((L) => Object.values(L).includes(x.num)),
     );
 function upgPanel(a, n, num) {
-  const u = upgOf(a, n),
-    o = num >= 100 ? cardOvr(a, n) : ovrFor(a, n),
+  const u = upgOf(clubAb, num),
+    o = ovrFor(clubAb, num),
     rc = RANK_COST[u.rk || 0],
     rp = draftInv.rp || 0,
-    k = a + '#' + n,
+    k = upgKey(clubAb, num),
     tl = Math.min(TRAIN_MAX, u.tr || 0),
     need = TRAIN_FIB[tl],
     gk = roleOfNum(a, n) === 'GK';
-  const stars = [0, 1, 2, 3, 4].map((i) => `<i class="${i < (u.rk || 0) ? 'on' : ''}">★</i>`).join('');
+  const stars = [0, 1, 2, 3, 4].map((i) => `<i class="${i < (u.rk || 0) ? 'on' : ''}">★</i>`).join('') + (o >= 130 ? '<i class="el">★</i>' : '');
+  const rank = u.rk || 0,
+    erp = draftInv.erp || 0,
+    elite = o === 129 && rank >= 5; // only the elite rank is left
   const spare = trSpare(num),
     have = spare.reduce((s2, x) => s2 + (x.c.cnt || 1), 0);
   const cd = cardOf(num),
@@ -683,11 +737,11 @@ function upgPanel(a, n, num) {
     const tot = Object.values(trPick.sel).reduce((s2, v) => s2 + v, 0);
     pick = `<div class="trPick"><p class="sub" style="margin:0 0 6px">Pick <b>${need}</b> spare player${need === 1 ? '' : 's'} to use up. They leave your club for good. <b>${tot}/${need}</b> picked.</p>
       <div class="trList">${spare
-        .sort((x, y) => fullOvr(x.c.a, x.c.n) - fullOvr(y.c.a, y.c.n))
+        .sort((x, y) => cardOvr(x.num) - cardOvr(y.num))
         .map((x) => {
           const v = trPick.sel[x.i] || 0,
             nm = nmOf(x.c.a, x.c.n);
-          return `<div class="trItem${v ? ' on' : ''}"><span class="o">${fullOvr(x.c.a, x.c.n)}</span><span class="t">${esc(nm || '#' + x.c.n)} <small>${esc(clubOf(x.c.a).short || clubOf(x.c.a).name)} · ${x.c.pos}${(x.c.cnt || 1) > 1 ? ` · you have ${x.c.cnt}` : ''}</small></span>
+          return `<div class="trItem${v ? ' on' : ''}"><span class="o">${cardOvr(x.num)}</span><span class="t">${esc(nm || '#' + x.c.n)} <small>${esc(bdoTag(x.c.a, x.c.n) || clubOf(x.c.a).short || clubOf(x.c.a).name)} · ${x.c.pos}${(x.c.cnt || 1) > 1 ? ` · you have ${x.c.cnt}` : ''}</small></span>
           <button type="button" class="ibtn trM" data-i="${x.i}"${v ? '' : ' disabled'}>−</button><b>${v}</b><button type="button" class="ibtn trP" data-i="${x.i}"${v >= (x.c.cnt || 1) || tot >= need ? ' disabled' : ''}>+</button></div>`;
         })
         .join('')}</div>
@@ -699,22 +753,28 @@ function upgPanel(a, n, num) {
       <button type="button" class="ibtn" id="upTrain" data-k="${k}" data-n="${num}"${tl >= TRAIN_MAX || have < need ? ' disabled' : ''}>${tl >= TRAIN_MAX ? 'Fully trained' : `Train · uses ${need} player${need === 1 ? '' : 's'}`}</button></div>
     ${tl < TRAIN_MAX && have < need && !pick ? `<p class="sub" style="margin:-2px 0 0;font-size:12px">You have ${have} spare draft player${have === 1 ? '' : 's'}; level ${tl + 1} needs ${need}.</p>` : ''}${pick}
     <div class="upRow"><div><b>Rank</b> <span class="sub">${u.rk || 0}/5</span><div class="upStars">${stars}</div></div>
-      <button type="button" class="ibtn" id="upRank" data-card="${num >= 100 ? 1 : ''}" data-k="${k}"${o >= 130 || (u.rk || 0) >= 5 || rp < rc ? ' disabled' : ''}>${(u.rk || 0) >= 5 ? 'Max rank' : o >= 130 ? 'Max OVR' : `Rank up +1 OVR · ⭐ ${rc}`}</button></div>
-    ${cd && !inLine ? `<button type="button" class="ibtn" id="upFeed" data-n="${num}">Convert this card into ⭐ ${RP_VAL[fullOvr(cd.a, cd.n)] || 20} rank-up points${(cd.cnt || 1) > 1 ? ` (you have ${cd.cnt})` : ''}</button>` : ''}${cd ? sellBtn(num - 100) : ''}</div>`;
+      <button type="button" class="ibtn${elite ? ' elite' : ''}" id="upRank" data-n="${num}"${o >= 130 || (elite ? erp < ELITE_COST : rank >= 5 || rp < rc) ? ' disabled' : ''}>${o >= 130 ? 'Max OVR' : elite ? `Elite rank up to 130 · ${ELITE_STAR} ${ELITE_COST}` : rank >= 5 ? 'Max rank' : `Rank up +1 OVR · ⭐ ${rc}`}</button></div>
+    ${elite && erp < ELITE_COST ? `<p class="sub" style="margin:-2px 0 0;font-size:12px">You have ${erp} ${ELITE_STAR} elite points. Win a World Cup, Champions League or League to get 100.</p>` : ''}
+    ${cd && !inLine ? `<button type="button" class="ibtn" id="upFeed" data-n="${num}">Convert this card into ⭐ ${RP_VAL[cardBase(cd)] || 20} rank-up points${(cd.cnt || 1) > 1 ? ` (you have ${cd.cnt})` : ''}</button>` : ''}${cd ? sellBtn(num - 100) : ''}</div>`;
 }
-function upgDo(kind, k, card) {
-  const [a, ns] = k.split('#'),
-    n = +ns,
+function upgDo(kind, num) {
+  const k = upgKey(clubAb, num),
     u = (upg[k] = upg[k] || { tr: 0, rk: 0 }),
-    rate = card ? cardOvr : ovrFor,
-    o = rate(a, n);
+    o = ovrFor(clubAb, num);
   if (kind === 'rk') {
     if (o >= 130) return;
-    const c = RANK_COST[u.rk || 0];
-    if ((u.rk || 0) >= 5 || (draftInv.rp || 0) < c) return;
-    draftInv.rp -= c;
-    u.rk = (u.rk || 0) + 1;
-    clubMsg = `Ranked up to rank ${u.rk}: OVR ${o} → ${rate(a, n)}.`;
+    if ((u.rk || 0) >= 5) {
+      if (o !== 129 || (draftInv.erp || 0) < ELITE_COST) return;
+      draftInv.erp -= ELITE_COST;
+      u.el = 1;
+      clubMsg = `Elite rank up: OVR ${o} → ${ovrFor(clubAb, num)}!`;
+    } else {
+      const c = RANK_COST[u.rk || 0];
+      if ((draftInv.rp || 0) < c) return;
+      draftInv.rp -= c;
+      u.rk = (u.rk || 0) + 1;
+      clubMsg = `Ranked up to rank ${u.rk}: OVR ${o} → ${ovrFor(clubAb, num)}.`;
+    }
   }
   upgSave();
   drSave();
@@ -727,8 +787,7 @@ function upgDo(kind, k, card) {
 function trConfirm() {
   const P = trPick;
   if (!P) return;
-  const [a, ns] = P.k.split('#'),
-    u = (upg[P.k] = upg[P.k] || { tr: 0, rk: 0 }),
+  const u = (upg[P.k] = upg[P.k] || { tr: 0, rk: 0 }),
     tl = Math.min(TRAIN_MAX, u.tr || 0),
     need = TRAIN_FIB[tl];
   const tot = Object.values(P.sel).reduce((s2, v) => s2 + v, 0);
@@ -821,4 +880,4 @@ function clubTap(k) {
   renderClub();
 }
 
-export { cardFace, fillFaces, BENCH_POS, natPos, openClub, posOf, renderClub, tierOf };
+export { cardFace, cardFile, drawCardFace, fillFaces, BENCH_POS, natPos, openClub, posOf, renderClub, tierOf };

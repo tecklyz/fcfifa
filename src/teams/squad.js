@@ -1,4 +1,4 @@
-import { AK, net } from '../game.js';
+import { AK, net, shirtOf } from '../game.js';
 
 /* My Club lineups: a swap map from the default shirt number of a slot (1–11, bench 12–16) to the player who fills it.
    Everything about a player (OVR, look, name, skill move, tricks) belongs to his number, so it all moves with him. Not used online. */
@@ -41,7 +41,8 @@ const drSave = () => {
     localStorage.setItem(DR_KEY, JSON.stringify(draftInv));
   } catch (e) {}
 };
-// Training (levels 1–5) and Rank up (ranks 1–5): +1 OVR each, never past 130. Kept per player (club + number).
+// Rank up (rk, 0–5): +1 OVR each, up to 129. The elite rank (el) is the only way to 130. Training (tr) doesn't change OVR.
+// Kept per player (club + number).
 const UPG_KEY = AK('fcfifa-upg');
 let upg = {};
 try {
@@ -61,8 +62,22 @@ const saveRatings = () => {
     return true;
   }
 };
-const upgOf = (a, n) => upg[a + '#' + n] || { tr: 0, rk: 0 };
+// Every copy of a drafted player has its own ranks and training: c.k tells the copies apart (cards from older saves have none)
+const cardKey = (c) => c.a + '#' + c.n + (c.k ? '#' + c.k : ''),
+  upgKey = (abbr, num) => {
+    const c = cardOf(num);
+    return c ? cardKey(c) : abbr + '#' + num;
+  },
+  upgOf = (abbr, num) => upg[upgKey(abbr, num)] || { tr: 0, rk: 0 };
 const RANK_COST = [140, 280, 420, 560, 700];
+// the red elite rank-up points: earned by winning a World Cup, Champions League or League (or with a secret code)
+const ELITE_COST = 100,
+  ELITE_WIN = 100;
+// a rating with the player's ranks added
+const rankedOvr = (base, u) => {
+  const o = Math.min(129, base + ((u && u.rk) || 0));
+  return o === 129 && u && u.el ? 130 : o;
+};
 // Head to Head vs AI: the opponent club's players are rated around a level set by your division
 let h2hOpp = null;
 function h2hOppOvr(abbr, num) {
@@ -81,11 +96,16 @@ const TRAIN_MAX = 30,
   })();
 const trLvl = (p) => {
   if (!p || !p.T || !saveRatings()) return 0;
-  const u = upg[idA(p) + '#' + idN(p)];
+  const u = upg[upgKey(p.T.abbr, p.num)];
   return u ? Math.min(TRAIN_MAX, u.tr || 0) : 0;
 };
 const trK = (p) => trLvl(p) / TRAIN_MAX;
 const RP_VAL = {
+  113: 5,
+  114: 7,
+  115: 10,
+  116: 13,
+  117: 16,
   118: 20,
   119: 25,
   120: 30,
@@ -93,12 +113,6 @@ const RP_VAL = {
   122: 55,
   123: 75,
   124: 110,
-  125: 160,
-  126: 230,
-  127: 330,
-  128: 480,
-  129: 700,
-  130: 1000,
 };
 const cardOf = (num) => (num >= 100 ? draftInv.cards[num - 100] || null : null);
 const srcA = (abbr, num) => {
@@ -111,7 +125,10 @@ const srcA = (abbr, num) => {
   };
 const idA = (p) => srcA(p.T.abbr, p.num),
   idN = (p) => srcN(p.num),
-  shirtN = (num) => srcN(num);
+  shirtN = (num) => {
+    const c = cardOf(num);
+    return c ? shirtOf(c.a, c.n) : num;
+  };
 
 // setters: other modules can read these variables but only this module can assign them
 export function setH2hOpp(v) {
@@ -119,6 +136,8 @@ export function setH2hOpp(v) {
 }
 
 export {
+  ELITE_COST,
+  ELITE_WIN,
   RANK_COST,
   RP_VAL,
   TRAIN_FIB,
@@ -134,12 +153,15 @@ export {
   luMap,
   luNum,
   luSave,
+  rankedOvr,
   saveRatings,
   shirtN,
   srcA,
   srcN,
   trK,
   upg,
+  cardKey,
+  upgKey,
   upgOf,
   upgSave,
 };

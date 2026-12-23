@@ -36,6 +36,7 @@ import {
   soRender,
   spRender,
   stadiumTick,
+  net,
   state,
   subcPose,
   teams,
@@ -68,7 +69,7 @@ function render(dt) {
     const hgt = Math.max(0, ball.pos.y - BR);
     ballBlob.position.set(ball.pos.x, 0.025, ball.pos.z);
     ballBlob.scale.setScalar(1 + hgt * 0.25);
-    ballBlob.material.opacity = 0.38 / (1 + hgt * 0.8);
+    ballBlob.material.opacity = 0.55 / (1 + hgt * 0.8);
   }
   ring.position.set(ctrl.pos.x, 0.04, ctrl.pos.z);
   cone.position.set(ctrl.pos.x, 2.55 + Math.sin(state.time * 5) * 0.08, ctrl.pos.z);
@@ -86,9 +87,9 @@ function render(dt) {
   ring.visible = cone.visible =
     vis &&
     state.mode !== 'so' &&
-    state.mode !== 'fk' &&
+    !(state.mode === 'fk' && (!state.fk || state.fk.pen || state.fk.tm === net.me)) &&
     state.mode !== 'replay' &&
-    state.mode !== 'sp' &&
+    !(state.mode === 'sp' && (!state.sp || state.sp.tm === net.me)) &&
     !(state.goalTimer > 0);
 
   const a = innerWidth / innerHeight;

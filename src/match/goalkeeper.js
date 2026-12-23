@@ -3,27 +3,24 @@ import {
   FL,
   FW,
   G,
-  GW,
   ball,
   banner,
-  chaseBall,
   clamp,
   dxz,
-  foul,
+  gkThink,
   guest,
   human,
   inHands,
   kick,
-  nearestTo,
   net,
   playing,
   rand,
   sendEv,
   setCtrl,
+  smother,
   sfx,
   state,
   steer,
-  take,
   teamInput,
   teams,
   trK,
@@ -104,7 +101,7 @@ function gkRelease(gk, ti, tx, tz, kind) {
 }
 function gkAct(ti, kind, tx, tz) {
   const gk = gkHolding(ti);
-  if (!gk || state.freeze > 0 || state.goalTimer > 0) return false;
+  if (!gk || gk.save || state.freeze > 0 || state.goalTimer > 0) return false;
   if (tx === undefined) {
     const q = gkAimTarget(gk, ti, kind === 'kick');
     if (q) {
@@ -143,57 +140,18 @@ function aiGK(p, sp, dt) {
   if (p.rush > 0) {
     const o = ball.owner,
       ownGx = -p.T.dir * FL;
-    if ((o && o.team === p.team) || Math.abs(ball.pos.x - ownGx) > 58) {
+    if ((o && o.team === p.team) || Math.abs(ball.pos.x - ownGx) > 58 || (!o && Math.hypot(ball.vel.x, ball.vel.z) > 12))
       p.rush = 0;
-      aiGKBase(p, sp, dt);
-      return;
-    }
-    steer(p, ball.pos.x, ball.pos.z, sp * (1.45 + 0.35 * trK(p)), dt);
-    p.rushAtt = (p.rushAtt || 0) - dt;
-    if (o && o.team !== p.team && p.rushAtt <= 0 && dxz(p.pos, o.pos) < 1.3) {
-      p.rushAtt = 0.8;
-      const r = Math.random();
-      if (r < 0.6 + 0.25 * trK(p)) {
+    else {
+      steer(p, ball.pos.x, ball.pos.z, sp * (1.45 + 0.35 * trK(p)), dt);
+      if (o && dxz(p.pos, ball.pos) < 2.3) {
         p.rush = 0;
-        o.stun = 0.6;
-        o.kickCD = 0.6;
-        take(p);
-        sfx.kick(0.3);
-        banner('', 'Keeper claims it', '', 1);
-      } else if (r < 0.72) {
-        p.rush = 0;
-        foul(p, o, 'tackle');
-      } else p.stun = 0.35;
-    }
-    return;
-  }
-  aiGKBase(p, sp, dt);
-}
-function aiGKBase(p, sp, dt) {
-  const dir = p.T.dir,
-    gx = -dir * FL;
-  let tx = gx + dir * 1.2,
-    tz = clamp(ball.pos.z * 0.3, -GW + 0.6, GW - 0.6);
-  if (!ball.owner && ball.vel.x * -dir > 6) {
-    const t = Math.abs(gx - ball.pos.x) / Math.abs(ball.vel.x);
-    if (t < 1.6) {
-      steer(p, gx + dir * 0.8, clamp(ball.pos.z + ball.vel.z * t, -GW - 0.4, GW + 0.4), sp * 1.65, dt);
+        smother(p, true);
+      }
       return;
     }
   }
-  const db = Math.hypot(ball.pos.x - gx, ball.pos.z);
-  if (!ball.owner && db < 15 && nearestTo(p.team, ball.pos, false) === p) {
-    chaseBall(p, sp * 1.1, dt);
-    return;
-  }
-  if (ball.owner && ball.owner.team !== p.team && db < 16) {
-    const vx = ball.pos.x - gx,
-      vz = ball.pos.z,
-      m = Math.hypot(vx, vz) || 1;
-    tx = gx + (vx / m) * 3;
-    tz = (vz / m) * 3;
-  }
-  steer(p, tx, tz, sp, dt);
+  gkThink(p, sp, dt);
 }
 
 export { aiGK, gkAct, gkHolding, gkRelease, gkRush };

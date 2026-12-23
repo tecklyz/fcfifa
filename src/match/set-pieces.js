@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  isStar,
   $,
   BR,
   FL,
@@ -19,8 +20,6 @@ import {
   dxz,
   guest,
   human,
-  idA,
-  idN,
   inputWorld,
   lerp,
   nearestTo,
@@ -39,6 +38,9 @@ import {
   spinBall,
   state,
   teams,
+  moveTarget,
+  restartMove,
+  smooth,
 } from '../game.js';
 
 /* ---------- Set pieces: throw-ins, corners, goal kicks, long free kicks ---------- */
@@ -49,7 +51,7 @@ function faceTo(p, x, z) {
   p.facing = Math.atan2(z - p.pos.z, x - p.pos.x);
 }
 function startSP(tm, x, z, kind) {
-  state.offs = null;
+  state.offs = state.missOff = state.passOff = state.lastOn = null;
   clearTricks();
   const T = teams[tm],
     Dt = teams[1 - tm],
@@ -62,6 +64,7 @@ function startSP(tm, x, z, kind) {
   $('#power').hidden = true;
   for (const p of all) {
     p.vel.set(0, 0, 0);
+    p.dive = null; // a keeper still down from the last shot gets up for this
     p.slide = 0;
     p.kickAnim = 0;
     p.stepAnim = 0;
@@ -69,7 +72,7 @@ function startSP(tm, x, z, kind) {
     p.celeb = null;
     p.rush = 0;
     p.header = 0;
-    p.throwAnim = 0;
+    p.thr = 0;
   }
   ball.owner = null;
   ball.vel.set(0, 0, 0);
@@ -94,12 +97,13 @@ function startSP(tm, x, z, kind) {
   taker.stun = 0;
   if (kind === 'Throw-in') {
     const sg = Math.sign(z || 1);
-    O.set(x, 2.25, sg * (FW + 0.35));
-    taker.pos.set(x, 0, sg * (FW + 0.55));
+    O.set(x, THROW_Y, sg * (FW + 0.3));
+    taker.pos.set(O.x - L.x * THROW_X, 0, O.z - L.z * THROW_X);
   } else taker.pos.set(O.x - L.x * 1.6, 0, O.z - L.z * 1.6);
   taker.facing = Math.atan2(L.z, L.x);
   sp.O = O;
   ball.pos.copy(O);
+  if (kind === 'Throw-in') throwHold(sp, 0);
   if (kind === 'Corner') {
     cornerSetup(tm, taker, O);
     commEv('corner', { t: tm });
@@ -120,6 +124,7 @@ function startSP(tm, x, z, kind) {
     p.pos.z = clamp(p.pos.z, -FW + 0.5, FW - 0.5);
   }
   if (human[tm]) setCtrl(taker);
+  sp.mv = { kind, tm, tk: taker, O, fixed: new Set() };
   state.sp = sp;
   spShowUI(true);
   banner('', `${kind} · ${T.name}`, '', 1.2);
@@ -141,7 +146,7 @@ const HEADERMEN = {
   SWE: 10,
   TEC: 7,
 };
-const isHeaderman = (p) => !!p && !p.off && p.role !== 'GK' && HEADERMEN[idA(p)] === idN(p);
+const isHeaderman = (p) => !!p && !p.off && p.role !== 'GK' && isStar(p, HEADERMEN);
 const headermanOf = (T) => T.players.find(isHeaderman) || null;
 function cornerSetup(tm, taker, O) {
   const T = teams[tm],
@@ -213,7 +218,7 @@ function spBuildPath(sp, g, vHint) {
   const gxA = teams[sp.tm].dir * FL,
     end = g[g.length - 1];
   const header = !thr && Math.abs(end.x - gxA) < 18 && Math.abs(end.z) < 20 && (sp.kind === 'Corner' || d > 14);
-  const y0 = thr ? 2.25 : BR,
+  const y0 = thr ? THROW_Y : BR,
     y1 = header ? 1.9 : BR,
     h = thr ? 0.5 + d * 0.03 : header ? clamp(d * 0.1, 1.8, 4.5) : d > 18 ? clamp(d * 0.11, 1.5, 6) : 0.1 + d * 0.015;
   const pts = [];
@@ -273,9 +278,14 @@ function autoSP(sp, which) {
 function aiSP(sp) {
   if (sp.kind === 'Corner') {
     const hm = headermanOf(teams[sp.tm]);
-    if (hm && all.indexOf(hm) !== sp.tk)
-      return spPathTo(sp, hm.pos.x + rand(-0.4, 0.4), hm.pos.z + rand(-0.4, 0.4), rand(19, 23));
-    const gx = teams[sp.tm].dir * FL,
+    const gx = teams[sp.tm].dir * FL;
+    // into the space in front of him, so that he can attack it at full speed
+    if (hm && all.indexOf(hm) !== sp.tk) {
+      const side = Math.random() < 0.7 ? Math.sign(sp.O.z) : -Math.sign(sp.O.z),
+        depth = clamp(Math.abs(gx - hm.pos.x) - rand(0.5, 3), 5, 12);
+      return spPathTo(sp, gx - teams[sp.tm].dir * depth, clamp(hm.pos.z + side * rand(3, 5.5), -8, 8), rand(19, 23));
+    }
+    const
       box = teams[sp.tm].players.filter(
         (p) => !p.off && p.role !== 'GK' && Math.abs(p.pos.x - gx) < 16 && Math.abs(p.pos.z) < 14,
       );
@@ -342,15 +352,43 @@ function spStroke(st) {
   }
   spSubmit(shot);
 }
+// The thrower has the ball in both hands: he picks it up at his chest, takes it back behind his head and lets go in front of it.
+// p.thr: how firmly his hands follow the ball (0 none, 1 holding it)
+const THROW_Y = 2.04,
+  THROW_X = 0.3,
+  THROW_T = 0.42;
+function throwHold(sp, dt) {
+  const p = all[sp.tk];
+  if (sp.ph === 'flight') {
+    p.thr = Math.max(0, (p.thr || 0) - dt * 3); // his arms follow through
+    return;
+  }
+  p.thr = 1;
+  let f, y;
+  if (sp.ph === 'run') {
+    const u = clamp(sp.t / THROW_T, 0, 1),
+      back = smooth(0, 0.4, u),
+      fwd = smooth(0.4, 1, u);
+    f = lerp(lerp(0.1, -0.24, back), THROW_X, fwd);
+    y = lerp(lerp(2, 1.86, back), THROW_Y, fwd) + 0.1 * Math.sin(Math.PI * fwd);
+  } else {
+    const u = sp.ph === 'setup' ? smooth(0.25, 0.7, sp.t) : 1;
+    f = lerp(0.36, 0.1, u) + 0.1 * Math.sin(Math.PI * u);
+    y = lerp(1.2, 2, u);
+  }
+  ball.pos.set(p.pos.x + sp.L.x * f, y, p.pos.z + sp.L.z * f);
+}
 function spStep(dt) {
   const sp = state.sp;
   sp.t += dt;
   for (const p of all) {
     p.kickAnim -= dt;
     p.header = (p.header || 0) - dt;
-    p.throwAnim = (p.throwAnim || 0) - dt;
   }
   const tk = all[sp.tk];
+  for (const p of all) p.stun -= dt;
+  if (sp.mv) restartMove(sp.mv, dt, sp.ph === 'run' || sp.ph === 'flight', sp.ph === 'flight');
+  if (sp.kind === 'Throw-in') throwHold(sp, dt);
   if (sp.ph === 'setup') {
     if (sp.t > (human[sp.tm] ? 1 : 0.7)) {
       sp.ph = 'aim';
@@ -364,15 +402,20 @@ function spStep(dt) {
     if (sp.shot) {
       sp.ph = 'run';
       sp.t = 0;
+      moveTarget(
+        sp.mv,
+        sp.shot.pts,
+        (sp.kind === 'Throw-in' ? THROW_T : 0.4) + pathLen(sp.shot.pts) / sp.shot.v,
+        sp.kind === 'Corner' ? headermanOf(teams[sp.tm]) : null,
+      );
     }
     return;
   }
   if (sp.ph === 'run') {
     const thr = sp.kind === 'Throw-in',
-      T = thr ? 0.3 : 0.4,
+      T = thr ? THROW_T : 0.4,
       u = Math.min(1, sp.t / T);
-    if (thr) tk.throwAnim = Math.max(0.01, 0.3 - sp.t);
-    else {
+    if (!thr) {
       const b = lerp(1.6, 0.5, u),
         m = u < 1 ? 3 : 0;
       tk.pos.set(sp.O.x - sp.L.x * b, 0, sp.O.z - sp.L.z * b);
@@ -443,7 +486,6 @@ function spEnd() {
   state.freeze = 0;
   ball.owner = null;
   spShowUI(false);
-  for (const p of all) p.vel.set(0, 0, 0);
   state.sp.ph = 'done';
 }
 function spArrive() {
@@ -472,17 +514,13 @@ function spArrive() {
         best = p;
       }
     }
-    // from a corner, the headerman attacks any cross that comes near him and buries it
+    // from a corner, the headerman buries every cross he gets to: he has to run there and win it (restart-moves.js)
     const hm = sp.kind === 'Corner' ? headermanOf(teams[sp.tm]) : null;
-    if (hm && all.indexOf(hm) !== sp.tk && Math.hypot(hm.pos.x - E.x, hm.pos.z - E.z) < 8) {
-      const dx = hm.pos.x - E.x,
-        dz = hm.pos.z - E.z,
-        d = Math.hypot(dx, dz) || 1;
-      hm.pos.set(E.x + (dx / d) * 0.45, 0, E.z + (dz / d) * 0.45);
-      hm.vel.set(0, 0, 0);
-      hm.header = 0.45;
+    if (hm && all.indexOf(hm) !== sp.tk && Math.hypot(hm.pos.x - E.x, hm.pos.z - E.z) < 1) {
+      hm.vel.multiplyScalar(0.5);
+      if (!(hm.header > 0)) hm.header = 0.3;
+      state.headed = { p: hm, time: state.time };
       hm.kickCD = 0.4;
-      faceTo(hm, E.x, E.z);
       state.lastTouch = hm.team;
       state.lastKicker = hm;
       sfx.kick(0.45);
@@ -502,9 +540,9 @@ function spArrive() {
     if (best && offsideHit(best)) return;
     if (best) {
       headed = true;
-      best.header = 0.45;
+      if (!(best.header > 0)) best.header = 0.3;
+      state.headed = { p: best, time: state.time };
       best.kickCD = 0.4;
-      faceTo(best, E.x, E.z);
       state.lastTouch = best.team;
       state.lastKicker = best;
       sfx.kick(0.4);
@@ -563,4 +601,4 @@ function spRender() {
   show('#soMsg', !!msg);
 }
 
-export { SP_KINDS, spKeyAct, spRender, spShowUI, spStep, spStroke, startSP };
+export { SP_KINDS, spKeyAct, spPathTo, spRender, spShowUI, spStep, spStroke, startSP };

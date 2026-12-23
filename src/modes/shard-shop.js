@@ -9,14 +9,14 @@ import {
   drSave,
   draftInv,
   esc,
-  fullOvr,
+  cardBase,
   lineups,
   nmOf,
   renderDraft,
 } from '../game.js';
 
 /* ---------- Star Shard shop: buy exactly the player you want ---------- */
-// lowest and highest price for each OVR. Players rated 125–129 are never sold: they only come from drafts
+// lowest and highest price for each OVR
 const SHARD_PRICE = {
   118: [150, 600],
   119: [600, 1500],
@@ -26,8 +26,8 @@ const SHARD_PRICE = {
   123: [20000, 50000],
   124: [50000, 70000],
 };
-// what players who are never in the shop are worth, for selling them
-const RARE_VALUE = { 125: 80000, 126: 90000, 127: 100000, 128: 120000, 129: 150000, 130: 200000 };
+// drafted players below 118 aren't in the shop; this is what they count as when you sell them
+const LOW_VALUE = { 113: 50, 114: 60, 115: 75, 116: 90, 117: 120 };
 const SELL_PART = 0.3;
 const SHARDS_PER_DRAFT = 100;
 const SHOP_PAGE = 24;
@@ -49,8 +49,8 @@ function shardPrice(x) {
 // selling gives back 30% of what he cost (drafted players: 30% of his shop price). Ranking him up doesn't change it
 function sellPrice(c) {
   if (!c || c.gone || c.free) return 0;
-  const o = fullOvr(c.a, c.n);
-  return Math.floor((c.paid || shardPrice({ a: c.a, n: c.n, o }) || RARE_VALUE[o] || 0) * SELL_PART);
+  const o = cardBase(c);
+  return Math.floor((c.paid || shardPrice({ a: c.a, n: c.n, o }) || LOW_VALUE[o] || 0) * SELL_PART);
 }
 const inTeam = (i) => Object.values(lineups).some((L) => Object.values(L).includes(100 + i));
 // sells one copy of draft card number i. Returns the shards you get, or 0 if he can't be sold
@@ -91,7 +91,7 @@ function sellWire(el, redraw, done) {
 }
 const sellReset = () => (sellSure = -1);
 const fmtShards = (n) => (n || 0).toLocaleString('en-US');
-const owned = (x) => draftInv.cards.some((c) => !c.gone && c.a === x.a && c.n === x.n);
+const owned = (x) => draftInv.cards.some((c) => !c.gone && c.a === x.a && c.n === x.n && cardBase(c) >= x.o);
 function shopList() {
   const q = shopQ.trim().toLowerCase();
   return drPool(shopPool)
@@ -101,14 +101,14 @@ function shopList() {
 }
 function shopHTML() {
   return `<div class="drTop"><h2 class="drH">Star Shard shop</h2><span class="sub">Buy exactly the player you want</span></div>
-    <div class="shopBar"><select id="shopPool" aria-label="Player pool">${DR_PAGES.map((p, i) => `<option value="${i}"${i === shopPool ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <div class="shopBar"><select id="shopPool" aria-label="Player pool">${DR_PAGES.map((p, i) => p.only ? '' : `<option value="${i}"${i === shopPool ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <select id="shopOvr" aria-label="OVR"><option value="0">All OVRs</option>${Object.keys(SHARD_PRICE)
         .reverse()
         .map((o) => `<option value="${o}"${+o === shopOvr ? ' selected' : ''}>${o} OVR</option>`)
         .join('')}</select>
       <input id="shopQ" maxlength="30" placeholder="Search player or team" aria-label="Search player or team" autocomplete="off" spellcheck="false" value="${esc(shopQ)}"></div>
     <div id="shopList"></div>
-    <p class="sub">You get ${SHARDS_PER_DRAFT} 💠 for every draft. Players rated 125 and up only come from drafts.</p>`;
+    <p class="sub">You get ${SHARDS_PER_DRAFT} 💠 for every draft token you spend. The Ballon d'Or cards aren't sold here. The best cards are 124; rank them up in My Club.</p>`;
 }
 function renderShopList() {
   const L = shopList(),
@@ -152,8 +152,7 @@ function shopBuy(x) {
   draftInv.shards -= p;
   const r = drAdd(x);
   r.g = 'shop';
-  const c = draftInv.cards.find((q) => !q.gone && q.a === x.a && q.n === x.n);
-  if (c && !r.dup) c.paid = p;
+  draftInv.cards[r.i].paid = p;
   drSave();
   drReveal([r]);
 }

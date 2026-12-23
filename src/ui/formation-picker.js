@@ -20,6 +20,7 @@ import {
   slotNum,
   state,
   teams,
+  slotZ,
 } from '../game.js';
 
 /* ---------- Formation picker ---------- */
@@ -77,7 +78,7 @@ function drawFormPrev() {
     if (!k) return;
     for (const f of FORMATIONS[formIdx[ti]].slots) {
       const x = X((f.a + MENT_PUSH[ment[ti]] * mentWeight(ti, f.role, f.z) * 0.8) * dir),
-        y = Z(f.z),
+        y = Z(slotZ(f, dir)),
         gk = f.role === 'GK';
       g.fillStyle = hexCss(gk ? T.gk : k.body);
       g.beginPath();

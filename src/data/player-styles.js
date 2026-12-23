@@ -67,7 +67,7 @@ LIV: =x==ap=====w====
 CHE: ======d=l===w=ek
 TOT: ==s==d=d=p==s=pf
 NEW: gkaa=pewlddbxel=
-BAY: ======de========
+BAY: g=====de========
 BVB: g=xb=wdp==sax===
 LEV: zska==ewfdtb=e=t
 RBL: =xk=swdetps====s

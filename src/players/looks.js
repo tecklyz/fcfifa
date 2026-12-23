@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {
+  BDO,
+  BDO_PLAYERS,
   DEFAULT_NAMES,
   EXTRA_LOOKS,
   HAIR,
@@ -92,7 +94,7 @@ function readLook(code) {
       const L = readLook(c),
         k = plainName(DEFAULT_NAMES[a][i + 1] || '');
       L.id = DEFAULT_NAMES[a][i + 1];
-      if (STAR_LOOKS[L.id]) L.skin = STAR_LOOKS[L.id].skin;
+      if (STAR_LOOKS[L.id]?.skin) L.skin = STAR_LOOKS[L.id].skin;
       if (STAR_LOOKS[L.id] && STAR_LOOKS[L.id].hair) L.hair = STAR_LOOKS[L.id].hair;
       L.play = plays[a][i];
       L.asia = a === 'JPN' || a === 'KOR';
@@ -109,9 +111,18 @@ function readLook(code) {
   for (const nm in EXTRA_LOOKS) {
     const [code, play] = EXTRA_LOOKS[nm],
       L = Object.assign(readLook(code), { id: nm, play, asia: false });
-    if (STAR_LOOKS[nm]) L.skin = STAR_LOOKS[nm].skin;
+    if (STAR_LOOKS[nm]?.skin) L.skin = STAR_LOOKS[nm].skin;
     if (STAR_LOOKS[nm] && STAR_LOOKS[nm].hair) L.hair = STAR_LOOKS[nm].hair;
     nameLooks[plainName(nm)] = L;
+  }
+  for (const { n, name, look, play } of BDO_PLAYERS) {
+    const k = plainName(name);
+    if (look) {
+      const L = Object.assign(readLook(look), { id: name, play, asia: false });
+      if (STAR_LOOKS[name]?.skin) L.skin = STAR_LOOKS[name].skin;
+      nameLooks[k] = nameLooks[k] || L;
+    }
+    slotLooks[BDO.abbr + '#' + n] = nameLooks[k];
   }
 }
 function namedLook(a, n) {

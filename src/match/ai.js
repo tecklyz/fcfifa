@@ -60,7 +60,7 @@ function aiOwner(p, sp, dt) {
   if (inHands(p)) {
     accel(p, 0, 0, dt);
     if (human[p.team]) {
-      if (p.hold > 6) gkAct(p.team, 'kick');
+      if (p.hold > 7) gkAct(p.team, 'kick');
       return;
     }
     if (p.hold > 1.6) {

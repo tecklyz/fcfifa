@@ -41,6 +41,9 @@ function inputWorld() {
     sx /= m;
     sy /= m;
   }
+  // the other side's set piece: the camera is behind the ball, so up is away from the camera
+  const V = state.mode === 'sp' && state.sp?.tm !== net.me ? state.sp?.L : state.mode === 'fk' && state.fk?.tm !== net.me ? state.fk?.A : null;
+  if (V) return { x: V.x * sy - V.z * sx, z: V.z * sy + V.x * sx };
   const fl = net.on && !net.host ? -1 : 1;
   return camMode === 'side' ? { x: sx * fl, z: -sy * fl } : { x: sy * fl, z: sx * fl };
 }

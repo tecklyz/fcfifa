@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FL, FW, all, ball, banner, clamp, commEv, dxz, restart, scene, state, tagOf, teams } from '../game.js';
+import { FL, FW, all, ball, banner, clamp, commEv, dxz, rand, restart, scene, state, tagOf, teams } from '../game.js';
 
 /* ---------- Offside ---------- */
 // Judged when a teammate plays the ball; called only if a player who was offside then gets involved (touches it or plays it).
@@ -48,37 +48,60 @@ function offLineA(ti) {
       .sort((a, b) => b - a);
   return as.length > 1 ? as[1] : 0;
 }
+// The linesman is only human: in a very tight one (less than half a metre) he can get it wrong. VAR measures it exactly.
+const SLACK = 0.35, // level is onside
+  LINESMAN = 0.45;
 function offsideSnap(p) {
-  state.offs = null;
+  const was = state.passOff;
+  state.offs = state.passOff = null;
   if (!offsideOn || state.pensOnly || (state.mode !== 'play' && state.mode !== 'sp') || !p) return;
   const ti = p.team,
     dir = teams[ti].dir,
     line = Math.max(offLineA(ti), ball.pos.x * dir, 0),
-    set = new Map();
+    set = new Map(),
+    miss = new Map(),
+    at = new Map();
+  if (was && was.ti === ti && was.at.has(p)) state.lastOn = was.at.get(p);
   for (const q of teams[ti].players) {
     if (q === p || q.off || q.role === 'GK') continue;
-    if (q.pos.x * dir > line + 0.35) set.set(q, { x: q.pos.x, z: q.pos.z });
+    const by = q.pos.x * dir - line - SLACK,
+      flag = by + rand(-LINESMAN, LINESMAN) > 0,
+      e = { p: q, x: q.pos.x, z: q.pos.z, line: line * dir, by, time: state.time };
+    at.set(q, e);
+    if (flag) set.set(q, e);
+    else if (by > 0) miss.set(q, e);
   }
-  if (set.size) state.offs = { ti, set, line: line * dir };
+  state.passOff = { ti, at };
+  if (set.size || miss.size) state.offs = { ti, set, miss, line: line * dir };
 }
 function offsideHit(p) {
   const o = state.offs;
-  if (!o || !o.set.has(p) || state.mode !== 'play' || state.goalTimer > 0) return false;
+  if (!o || state.mode !== 'play' || state.goalTimer > 0) return false;
+  if (o.miss.has(p)) {
+    state.missOff = o.miss.get(p);
+    o.miss.delete(p);
+    return false;
+  }
+  if (!o.set.has(p)) return false;
   const at = o.set.get(p);
   state.offs = null;
   state.offN = state.offN || [0, 0];
   state.offN[p.team]++;
-  state.lastOff = {
+  const L = {
     att: p.team,
     x: clamp(at.x, -FL + 1, FL - 1),
     z: clamp(at.z, -FW + 1, FW - 1),
     time: state.time,
+    by: at.by,
+    line: o.line,
+    px: at.x,
     done: false,
   };
+  state.lastOff = L;
   ball.owner = null;
   ball.vel.set(0, 0, 0);
   showOffLines(o.line, at.x);
-  restart(1 - p.team, clamp(at.x, -FL + 1, FL - 1), clamp(at.z, -FW + 1, FW - 1), 'Free kick');
+  restart(1 - p.team, L.x, L.z, 'Free kick');
   commEv('offside', { p: all.indexOf(p) });
   banner('Offside', `${tagOf(p)} · ${teams[p.team].name} · free kick to ${teams[1 - p.team].name}`, 'l', 2.4);
   return true;
@@ -90,12 +113,9 @@ function offsideWatch() {
     state.offs = null;
     return;
   }
-  for (const [q] of o.set) {
+  for (const q of [...o.set.keys(), ...o.miss.keys()]) {
     if (q.off) continue;
-    if (ball.owner === q || (dxz(q.pos, ball.pos) < 1.1 && ball.pos.y < 2.2)) {
-      offsideHit(q);
-      return;
-    }
+    if ((ball.owner === q || (dxz(q.pos, ball.pos) < 1.1 && ball.pos.y < 2.2)) && offsideHit(q)) return;
   }
 }
 

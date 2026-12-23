@@ -5,7 +5,9 @@ import {
   ballBlob,
   ballMesh,
   banner,
+  ELITE_WIN,
   clubOf,
+  drElite,
   drTokens,
   heightOf,
   pickIdx,
@@ -80,6 +82,7 @@ function trophyMesh(kind) {
 function startTrophy(kind, code, idx, reopen) {
   try {
     drTokens(25);
+    drElite();
   } catch (e) {}
   toMenu();
   for (const id of ['#menu', '#wcOv', '#uclOv', '#lgOv', '#endOv']) show(id, false);
@@ -213,7 +216,7 @@ function trophyStep(dt) {
   }
   if (!R.banner && t > 1.8) {
     R.banner = true;
-    banner('Champions!', `${clubOf(R.code).name} · ${R.name}`, 'l', 4.5);
+    banner('Champions!', `${clubOf(R.code).name} · ${R.name} · +${ELITE_WIN} elite rank-up points`, 'l', 4.5);
     try {
       sfx.chant();
     } catch (e) {}

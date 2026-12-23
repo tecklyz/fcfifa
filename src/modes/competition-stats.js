@@ -1,4 +1,4 @@
-import { LG_W, LG_W_TEC, all, chip2, clubOf, esc, idA, idN, nmOf, ovrFor, state, teams } from '../game.js';
+import { shirtOf, LG_W, LG_W_TEC, all, chip2, clubOf, esc, idA, idN, nmOf, ovrFor, state, teams } from '../game.js';
 
 /* ---------- Competition stats: Golden Boot (goals), assists, Golden Glove (clean sheets) ----------
    Your matches count what really happened; simulated matches hand goals and assists to likely players
@@ -93,11 +93,11 @@ const psNm = (key) => {
 };
 const psName = (key) => {
   const q = psNm(key);
-  return `${chip2(q.c)}<span>${q.nm ? esc(q.nm) + ' ' : ''}<small>#${q.n} ${esc(q.club)}</small></span>`;
+  return `${chip2(q.c)}<span>${q.nm ? esc(q.nm) + ' ' : ''}<small>#${shirtOf(q.c, +q.n)} ${esc(q.club)}</small></span>`;
 };
 const psTxt = (key) => {
   const q = psNm(key);
-  return q.nm ? `${q.nm} (${q.club})` : `#${q.n} ${q.club}`;
+  return q.nm ? `${q.nm} (${q.club})` : `#${shirtOf(q.c, +q.n)} ${q.club}`;
 };
 function psBoard(C) {
   const P = psOf(C);

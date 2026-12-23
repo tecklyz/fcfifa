@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FACE_LIST, FACE_VERSION, SHAPE_KEYS, SHAPE_LIST, STAR_LOOKS, clamp, lerp } from '../game.js';
+import { BDO_FACES, FACE_LIST, FACE_VERSION, SCULPTS, HAIRDOS, SHAPE_KEYS, SHAPE_LIST, STAR_LOOKS, clamp, lerp } from '../game.js';
 
 /* ---------- Real heads: one human head model, reshaped, coloured and given hair for every player ----------
    Model, skins and hair are from MakeHuman (CC0). The files in public/players are cut down for the game. Until they have
@@ -47,7 +47,7 @@ async function loadHeads() {
 /* face shapes */
 const FACES = {},
   SHAPES = {}; // measured from photos
-for (const l of FACE_LIST.trim().split('\n')) {
+for (const l of (FACE_LIST.trim() + BDO_FACES.trimEnd()).split('\n')) {
   const [nm, s] = l.split(': ');
   FACES[nm] = Object.fromEntries(s.split(' ').map((t) => [t.replace(/\.\d+$/, ''), +t.match(/\.\d+$/)[0]]));
 }
@@ -82,6 +82,22 @@ const VARY = [
   ['ear+', 'earOut'],
 ];
 function faceOf(id, V) {
+  if (SCULPTS[id]) {
+    // sculpted from many photos: nothing is added except the back of the head, which photos don't show, and his expression
+    const W = { ...SCULPTS[id].w, neckW: 0.3 };
+    for (const [k, v] of Object.entries({
+      'temple+': 0.35,
+      cornerUp: 0.4,
+      smile: 0.12,
+      'loLip-': 0.25,
+      'lips-': 0.12,
+      ...STAR_LOOKS[id]?.face,
+    }))
+      W[k] = (W[k] || 0) + v;
+    if (V.asia) W.shapeC = 1;
+    else W.shapeB = [0, 0, 0, 0.05, 0.4, 0.75, 0.9, 1][V.tone] || 0;
+    return W;
+  }
   const W = {},
     r = rnd('face#' + id),
     own = FACES[id],
@@ -105,7 +121,23 @@ function faceOf(id, V) {
   W.neckW = (W.neckW || 0) + 0.3;
   return W;
 }
-function shapeVerts(W) {
+// move the skin around a few places on the face, smoothly, the same on both sides
+function sculpt(P, id) {
+  const C = SCULPTS[id].p.split(' ').map((t) => t.split(',').map((v) => v / 1e4)),
+    f = 1 / (2 * 0.02 * 0.02);
+  for (let o = 0; o < P.length; o += 3) {
+    const [x, y, z] = [HD.pos[o], HD.pos[o + 1], HD.pos[o + 2]];
+    for (const [cx, cy, cz, dx, dy, dz] of C) {
+      const q = (y - cy) ** 2 + (z - cz) ** 2,
+        a = Math.exp(-(q + (x - cx) ** 2) * f),
+        b = Math.exp(-(q + (x + cx) ** 2) * f);
+      P[o] += (a - b) * dx;
+      P[o + 1] += (a + b) * dy;
+      P[o + 2] += (a + b) * dz;
+    }
+  }
+}
+function shapeVerts(W, id) {
   const P = HD.pos.slice();
   for (const k in W) {
     const m = HD.morphs[k];
@@ -118,6 +150,7 @@ function shapeVerts(W) {
       P[o + 2] += m.d[j * 3 + 2] * f;
     }
   }
+  if (SCULPTS[id]) sculpt(P, id);
   return P;
 }
 // average the normals of points that share a place, so texture seams don't show
@@ -632,6 +665,164 @@ function backGeo(P, f) {
   }
   return tubes(paths, 0.0021, 0.0012, 3);
 }
+/* combed hair made of thin flat locks. len: length on top, short: length at the sides, lift: how much it stands up,
+   comb: [to the side, up, forwards], mess: how untidy, low: where it starts at the sides, bend: how much the tips fall over */
+function lockGeo(P, f, o) {
+  const {
+      n = 900,
+      len = 0.035,
+      short = 0.012,
+      lift = 0.6,
+      comb = [0.6, 0, 0.3],
+      mess = 0.25,
+      low = 0.035,
+      wide = 0.0022,
+    } = o,
+    { bend = 0.5, front = 0, part = null } = o,
+    S = surface(P),
+    r = rnd('locks'),
+    pos = [],
+    nor = [],
+    uv = [],
+    idx = [],
+    v = (a) => new THREE.Vector3(...a);
+  for (let k = 0, made = 0; k < n * 4 && made < n; k++) {
+    const up = r() * 1.05 - 0.05,
+      a = r() * Math.PI * 2,
+      q = Math.sqrt(Math.max(0, 1 - up * up)),
+      d = v([Math.sin(a) * q, up, Math.cos(a) * q]),
+      s = v(S(d.x, d.y, d.z)),
+      edge = Math.max(low, f(Math.abs(s.x), s.z) + 0.001);
+    if (s.y < edge) continue;
+    made++;
+    const near = ramp(0.03, 0.045, s.z) * ramp(0.062, 0.05, Math.abs(s.x)), // the front row is as long as the top
+      high = Math.max(ramp(edge, edge + 0.035, s.y), near * 0.85),
+      long = lerp(short, len, high) * (0.75 + r() * 0.5) * (1 + front * ramp(0.02, 0.08, s.z)),
+      cs = part === null ? comb[0] : comb[0] * (s.x < part ? -0.7 : 1),
+      c = v([cs + (r() * 2 - 1) * mess, comb[1] + (r() * 2 - 1) * mess, comb[2] + (r() * 2 - 1) * mess]);
+    c.lerp(v([0, -0.8, -0.55 + (r() - 0.5) * mess]), 1 - ramp(0.25, 0.8, high)); // the sides lie down and back
+    const nape = ramp(-0.02, -0.065, s.z) * ramp(0.1, 0.06, s.y); // the back of the head: straight down
+    c.lerp(v([0, -1, 0]), nape);
+    c.addScaledVector(d, -c.dot(d)); // along the scalp
+    const flat = 1 - 0.75 * ramp(0.04, 0.068, Math.abs(s.x)); // no hair sticking out sideways
+    const dir = d
+        .clone()
+        .multiplyScalar(lift * lerp(0.25, 1, high) * flat * (1 - 0.8 * nape))
+        .add(c)
+        .normalize(),
+      p = s.clone().addScaledVector(d, -0.001),
+      N = 4,
+      base = pos.length / 3,
+      w = wide * (0.7 + r() * 0.6),
+      shade = 0.65 + r() * 0.5;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N,
+        out = v([p.x, p.y - 0.02, p.z - 0.01]).normalize(),
+        side = dir.clone().cross(out).normalize(),
+        ww = w * (t < 0.5 ? 1 : lerp(1, 0.15, (t - 0.5) * 2)),
+        nn = out.clone().addScaledVector(dir, 0.25).normalize();
+      for (const e of [-1, 1]) {
+        pos.push(p.x + side.x * ww * e, p.y + side.y * ww * e, p.z + side.z * ww * e);
+        nor.push(nn.x + side.x * 0.45 * e, nn.y + side.y * 0.45 * e, nn.z + side.z * 0.45 * e);
+        const g = shade * lerp(0.55, 1.15, t);
+        uv.push(g, g, g);
+      }
+      if (i) {
+        const b = base + i * 2;
+        idx.push(b - 2, b - 1, b, b, b - 1, b + 1);
+      }
+      p.addScaledVector(dir, long / N);
+      dir.addScaledVector(out, (-bend * (2 - flat + nape)) / N).normalize();
+      // stay outside the head
+      const h = v(S(p.x, p.y - 0.02, p.z - 0.01)),
+        have = Math.hypot(p.x, p.y - 0.02, p.z - 0.01),
+        need = Math.hypot(h.x, h.y - 0.02, h.z - 0.01) + 0.0025;
+      if (have < need)
+        p.set((p.x * need) / have, 0.02 + ((p.y - 0.02) * need) / have, 0.01 + ((p.z - 0.01) * need) / have);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(uv), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+  return g;
+}
+// short beard hairs that stand off the skin, growing down and forwards. o: { n, len }
+function beardGeo(P, b, { n = 1500, len = 0.007, wide = 0.0009 }) {
+  const { v, i: I } = HD.head,
+    r = rnd('beard'),
+    T = [],
+    pos = [],
+    nor = [],
+    col = [],
+    idx = [];
+  let area = 0;
+  const at = (A, k) => new THREE.Vector3(A[k * 3], A[k * 3 + 1], A[k * 3 + 2]);
+  for (let t = 0; t < I.length; t += 3) {
+    const k = [v[I[t]], v[I[t + 1]], v[I[t + 2]]],
+      m = [0, 1, 2].map((c) => (HD.pos[k[0] * 3 + c] + HD.pos[k[1] * 3 + c] + HD.pos[k[2] * 3 + c]) / 3);
+    if (beardAt(b, Math.abs(m[0]), m[1], m[2], 0.5) < 0.25) continue;
+    const [a, q, c] = k.map((e) => at(P, e)),
+      nn = q.clone().sub(a).cross(c.clone().sub(a)),
+      s = nn.length();
+    if (s < 1e-9) continue;
+    area += s;
+    T.push({ a, q, c, n: nn.divideScalar(s), k, sum: area });
+  }
+  for (let k = 0, j = 0; k < n && T.length; k++) {
+    const want = ((k + r()) / n) * area;
+    while (j < T.length - 1 && T[j].sum < want) j++;
+    const t = T[j];
+    let u = r(),
+      w = r();
+    if (u + w > 1) [u, w] = [1 - u, 1 - w];
+    const mix = (a, q, c) =>
+        a
+          .clone()
+          .multiplyScalar(1 - u - w)
+          .addScaledVector(q, u)
+          .addScaledVector(c, w),
+      o = mix(...t.k.map((e) => at(HD.pos, e))),
+      thick = beardAt(b, Math.abs(o.x), o.y, o.z, r());
+    // on the cheeks the painted beard is enough; hairs stand out along the jaw, chin and lip
+    if (thick < 0.2 + r() * 0.35 || (Math.abs(o.x) > 0.034 && r() > ramp(-0.035, -0.075, o.y))) continue;
+    const p = mix(t.a, t.q, t.c),
+      chin = ramp(-0.06, -0.09, o.y) * ramp(0.05, 0.02, Math.abs(o.x)),
+      long = len * (0.45 + 0.75 * chin) * (0.7 + r() * 0.6) * thick,
+      dir = t.n
+        .clone()
+        .multiplyScalar(0.45)
+        .add(new THREE.Vector3(o.x * 3 + (r() - 0.5) * 0.5, -1, 0.15 + (r() - 0.5) * 0.4))
+        .normalize(),
+      side = dir.clone().cross(t.n).normalize(),
+      base = pos.length / 3,
+      sh = 0.8 + r() * 0.5;
+    for (const [f, g] of [
+      [0, 1],
+      [0.6, 0.8],
+      [1, 0.15],
+    ])
+      for (const e of [-1, 1]) {
+        const z = f * long;
+        pos.push(
+          p.x + dir.x * z + side.x * wide * g * e,
+          p.y + dir.y * z + side.y * wide * g * e,
+          p.z + dir.z * z + side.z * wide * g * e,
+        );
+        nor.push(t.n.x + side.x * 0.4 * e, t.n.y + side.y * 0.4 * e, t.n.z + side.z * 0.4 * e);
+        col.push(sh, sh, sh);
+      }
+    idx.push(base, base + 1, base + 2, base + 2, base + 1, base + 3, base + 2, base + 3, base + 4);
+    idx.push(base + 4, base + 3, base + 5);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+  return g;
+}
 // longer hair combed over from a parting on one side, down to the top of the ears
 function sweepGeo(P, n = 560) {
   const S = surface(P),
@@ -670,7 +861,7 @@ const CUTS = {
 };
 
 // where on the head each pixel of the skin picture is, to paint a star's own hairline, eyebrows and lips
-const lipsOf = (tone) => (tone < 5 ? [0.9, 0.82, 0.81] : [0.94, 0.84, 0.83]);
+const lipsOf = (tone) => (tone < 5 ? [0.88, 0.87, 0.85] : [0.94, 0.84, 0.83]);
 const SLICK = { dots: true, h: 0.0035, layers: 5, rep: 2.4, lean: [0, 0, -1.6] };
 // haircut by style letter: fade = [where the short sides end, where the hair is at full length], side = how dark the sides are
 const AUTO = {
@@ -735,6 +926,13 @@ function detailOf(V, id) {
     d = () => r() * 2 - 1,
     fair = 'yewl'.includes(V.hairKey) || V.hairKey === 'r',
     up = d() * 0.0008;
+  // the most famous players have combed hair made of locks, and beards with real hairs
+  const top = SCULPTS[id],
+    how = (star && star.do) || (top && !(star && star.cut) && { s: 'crop', f: 'side', q: 'quiff', v: 'thin' }[V.st]),
+    cut = how
+      ? { ...HAIRDOS[how], cut: { ...HAIRDOS[how].cut, locks: { ...HAIRDOS[how].cut.locks, ...star?.locks } } }
+      : {},
+    hairs = top && (star?.beard ?? V.beard) > 0.8 ? { hairs: { n: 1500, len: 0.007, wide: 0.0011 } } : {};
   return (AUTOS[key] = {
     line: 0.068 + d() * 0.0035,
     corner: 0.004 + r() * 0.005,
@@ -749,6 +947,8 @@ function detailOf(V, id) {
       a: fair ? 0.7 : 0.88,
     },
     lips: lipsOf(V.tone),
+    ...cut,
+    ...hairs,
     shave: V.beard ? 0 : (V.asia ? 0.25 : V.tone < 5 ? 0.75 : 0.4) * (0.5 + r() * 0.5),
     ...star,
   });
@@ -822,7 +1022,7 @@ function beardAt(b, x, y, z, nz) {
     chin = ramp(0.04, 0.032, x) * ramp(-0.068, -0.078, y + j * 0.6),
     lip =
       ramp(0.034, 0.027, x) *
-      ramp(-0.0425, -0.047, y + j * 0.4) *
+      ramp(-0.0405, -0.0455, y + j * 0.4) *
       ramp(-0.07, -0.06, y) *
       lerp(0.75, 1, ramp(0.002, 0.007, x)),
     link = ramp(0.024, 0.029, x) * ramp(0.04, 0.034, x) * ramp(-0.052, -0.058, y);
@@ -941,7 +1141,7 @@ function skinTex(V, hair, D) {
     g.drawImage(t, 0, 0);
     g.globalAlpha = 1;
   };
-  const C = D.bare ? CUTS[V.st] : { scalp: 0 };
+  const C = (D.bare && CUTS[V.st]) || { scalp: 0 };
   paint('scalp', C.scalp);
   if (C.patch)
     for (let i = 0; i < 2; i++)
@@ -985,7 +1185,7 @@ function skinTex(V, hair, D) {
     rgb(D.browC || (V.tone < 4 && fairBrow) || (V.hairKey === 'w' ? 0x1d1815 : hair)),
     {
       full: D.beard ?? (V.beard > 0.8 ? 0.95 : V.beard > 0.5 ? 0.7 : V.beard > 0 ? 0.38 : 0),
-      chin: V.goat ? 0.88 : 0,
+      chin: (D.goat ?? V.goat) ? 0.88 : 0,
       lip: V.mou ? 0.9 : 0,
       c: rgb(D.beardC || (V.hairKey === 'w' && V.tone > 3 ? 0x1d1815 : hair)),
     },
@@ -1024,6 +1224,22 @@ const solidAlpha = (sh) => {
   );
 };
 const hairMat = (hex) => mat({ color: lin(hex).multiplyScalar(0.85), roughness: 0.85 });
+// thin flat hairs: hardly any shine, or dark hair looks grey
+const strandMat = (hex, k) => {
+  const c = lin(hex),
+    grey = (c.r + c.g + c.b) / 3;
+  c.lerp(new THREE.Color(grey, grey, grey), 0.22);
+  k *= lerp(1, 0.62, ramp(0.02, 0.14, grey)); // fair hair is bright enough already
+  const m = new THREE.MeshPhongMaterial({
+    color: c.multiplyScalar(k),
+    specular: 0x15110e,
+    shininess: 14,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  });
+  m.userData.lin = true;
+  return m;
+};
 // parts of the head shell that fade in and out with vertex alpha
 const shellMat = (o) => {
   const m = mat({ vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, ...o });
@@ -1035,7 +1251,7 @@ const shellMat = (o) => {
 const POOL = new Map();
 function makeHead(V, id) {
   const W = faceOf(id, V),
-    P = shapeVerts(W),
+    P = shapeVerts(W, id),
     D = detailOf(V, id),
     C = D.cut,
     out = [],
@@ -1054,7 +1270,13 @@ function makeHead(V, id) {
   );
   add(
     pieceGeo(P, 'eyes'),
-    eyeMat(V.blue ? 'blue' : V.tone < 4 && !STAR_LOOKS[id] && rnd('eye' + id)() < 0.3 ? 'brownlight' : 'dark'),
+    eyeMat(
+      (STAR_LOOKS[id]?.blue ?? V.blue)
+        ? 'blue'
+        : V.tone < 4 && !STAR_LOOKS[id] && rnd('eye' + id)() < 0.3
+          ? 'brownlight'
+          : 'dark',
+    ),
   );
   if (W.part || W.open) add(pieceGeo(P, 'teeth'), mat({ color: lin(0xf3eee4), roughness: 0.25 }));
   if (C.fluff && !V.guard)
@@ -1103,6 +1325,9 @@ function makeHead(V, id) {
       C.sweep === 'back' ? backGeo(P, starLine(D.line, D.corner)) : sweepGeo(P, C.sweep === true ? 560 : C.sweep),
       hairMat(V.hair),
     );
+  if (D.hairs)
+    add(beardGeo(P, { full: 1, chin: 0, lip: 0, ...D.hairs.on }, D.hairs), strandMat(D.beardC || V.hair, 1.3));
+  if (C.locks) add(lockGeo(P, starLine(D.line, D.corner), C.locks), strandMat(V.hair, 1.7));
   if (C.bun) add(bunGeo(P, C.bun), hairMat(V.hair));
   return out;
 }

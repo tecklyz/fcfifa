@@ -866,7 +866,9 @@ const comm = {
             ])
           : a.kind === 'pen'
             ? pk(['VAR is having a look at this penalty.', 'Hold on, they are checking the penalty.'])
-            : pk([
+            : a.kind !== 'chk'
+              ? pk([`They have challenged it. ${a.reason}`, `VAR will take a look. ${a.reason}`])
+              : pk([
                 `VAR wants a look at something. ${a.reason}.`,
                 'Play has stopped. VAR is checking a possible penalty.',
               ]),
@@ -877,10 +879,14 @@ const comm = {
       if (a.kind === 'goal')
         this.say(
           a.ok
-            ? pk(['The goal stands!', 'It is given! The goal stands!'])
+            ? a.on
+              ? pk(['Not offside! The goal stands!', 'He was onside! The goal stands!'])
+              : pk(['The goal stands!', 'It is given! The goal stands!'])
             : pk([`No goal! VAR rules it out. ${a.why}.`, `Disallowed! ${a.why}.`]),
           { pri: 3, ex: 2 },
         );
+      else if (a.kind === 'off')
+        this.say(a.ok ? 'He was offside. The flag was right.' : 'Not offside! The flag was wrong!', { pri: 3, ex: 1.5 });
       else if (a.kind === 'pen')
         this.say(a.ok ? 'The penalty stands!' : 'VAR overturns it. No penalty!', { pri: 3, ex: 1.5 });
       else

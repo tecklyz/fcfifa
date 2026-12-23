@@ -1258,3 +1258,112 @@ body.trophyOn #commSub {
 .shopGrid .drCell .pc.dc {
   --w: 104px;
 }
+/* red elite rank-up points and the elite rank */
+.elS,
+.upStars i.el {
+  color: #ff3b4e;
+  font-style: normal;
+}
+.elite b {
+  color: #ff6b79;
+}
+.rkP.el {
+  background: #e0142c;
+  color: #fff;
+}
+.upg .ibtn.elite {
+  border-color: #ff3b4e;
+}
+.upg .ibtn.elite:not([disabled]) {
+  background: #c41228;
+  color: #fff;
+}
+.upg .ibtn.elite:not([disabled]) .elS {
+  color: #fff;
+}
+
+/* Ballon d'Or draft and cards */
+.drTab.bdo {
+  background: linear-gradient(135deg, #2a2110, #0e0b05);
+  box-shadow: inset 0 0 0 1px #d9a520;
+}
+.drTab.bdo b {
+  color: #ffd766;
+}
+.drTab.bdo em {
+  background: #ffd766;
+  color: #1a1205;
+}
+.drTab.bdo.on {
+  background: linear-gradient(135deg, #d9b53d, #8f6a12);
+}
+.drTab.bdo.on b {
+  color: #1a1205;
+}
+.pc.bdo,
+.drRev.bdo .flip .back {
+  background:
+    url(./ballon-dor.svg) 88% 14% / 70% auto no-repeat,
+    radial-gradient(circle at 60% 34%, rgba(255, 196, 64, 0.5), transparent 58%),
+    linear-gradient(165deg, #2b2210, #0b0906 45%, #000);
+  color: #ffd766;
+  text-shadow: 0 1px 3px #000;
+  animation: none;
+}
+.pc.bdo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(transparent 48%, rgba(0, 0, 0, 0.85) 68%, #000);
+  opacity: 1;
+  pointer-events: none;
+}
+.pc.bdo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  padding: 2px;
+  background: linear-gradient(150deg, #fff0b0, #b57a14 35%, #ffe08a 60%, #7a4d08);
+  clip-path: polygon(evenodd, 0 7%, 22% 3%, 50% 0, 78% 3%, 100% 7%, 100% 86%, 50% 100%, 0 86%, 0 7%, 2.5% 8.6%, 2.5% 84.8%, 50% 98%, 97.5% 84.8%, 97.5% 8.6%, 78% 4.9%, 50% 1.9%, 22% 4.9%, 2.5% 8.6%);
+}
+.drRev.bdo .flip .back {
+  background-position: 50% 42%, 0 0, 0 0;
+  box-shadow: inset 0 0 0 3px #d9a520;
+}
+.drRev.bdo {
+  background: radial-gradient(circle at 50% 45%, #3a2a08, #000 65%);
+}
+#draftOv.bdo {
+  background: radial-gradient(circle at 60% 30%, #2e2208, #060503 55%, #000);
+}
+#draftOv.bdo .drMain {
+  background:
+    linear-gradient(rgba(6, 5, 3, 0.5), rgba(6, 5, 3, 0.5)),
+    url(./ballon-dor.svg) 50% 60px / auto 480px no-repeat,
+    linear-gradient(#0b0906, #000);
+  box-shadow: inset 0 0 0 1px rgba(217, 165, 32, 0.55);
+}
+.pc.bdo .ovr:not(.oop) {
+  color: #fff3c4;
+  text-shadow: 0 0 4px #000, 0 2px 6px #000;
+}
+.drRev .revDup {
+  opacity: 0;
+  animation: pop 0.3s 3.4s both;
+  position: relative;
+  z-index: 1;
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.pc.bdo .no {
+  font-weight: 800;
+  font-size: calc(var(--w) * 0.094);
+  letter-spacing: 0;
+}
+.pc.bdo .nm.long {
+  font-size: min(13px, calc(var(--w) * 0.094));
+  letter-spacing: 0;
+}

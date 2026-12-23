@@ -28,6 +28,10 @@ import {
   fkStep,
   foul,
   fullTime,
+  gkHoldBall,
+  gkInBox,
+  gkReset,
+  gkScoop,
   goal,
   guest,
   halfStep,
@@ -43,10 +47,8 @@ import {
   netReadInput,
   netSend,
   offsideWatch,
-  ovrQ,
   paceEvents,
   playing,
-  rand,
   ranks,
   releaseCharge,
   replayStep,
@@ -62,21 +64,17 @@ import {
   state,
   steal,
   stepBurst,
-  styOf,
   subQTick,
   subcStep,
-  svInc,
   swCD,
   tagOf,
   take,
   teamInput,
   teamSprint,
   teams,
-  trK,
   trickCode,
   trickStep,
   trophyStep,
-  varLate,
   varStep,
 } from '../game.js';
 
@@ -84,6 +82,7 @@ import {
 function step(dt) {
   state.time += dt;
   if (!guest()) subQTick();
+  if (state.mode !== 'play' && state.mode !== 'replay') gkReset();
   if (state.bannerT > 0) {
     state.bannerT -= dt;
     if (state.bannerT <= 0) $('#banner').classList.remove('on');
@@ -141,6 +140,7 @@ function step(dt) {
     p.slideCD = (p.slideCD || 0) - dt;
     p.rush = (p.rush || 0) - dt;
     p.header = (p.header || 0) - dt;
+    if (p.thr > 0) p.thr = Math.max(0, p.thr - dt * 3);
     p.rushCD = (p.rushCD || 0) - dt;
     if (p.slide > 0) slideTick(p, dt);
     if (p.celeb) celebStep(p, dt);
@@ -218,10 +218,12 @@ function step(dt) {
     offsideWatch();
     if (state.mode !== 'play') return;
   }
-  for (const p of all) if (!isCtrl(p) && !p.trick) aiPlayer(p, dt);
+  for (const p of all) {
+    if (!isCtrl(p) && !p.trick) aiPlayer(p, dt);
+    else if (p.role === 'GK') p.square = p.save = p.gkP = null; // he plays it with his feet
+  }
   paceEvents(dt);
   stamTick(dt);
-  varLate();
   for (const ti of [0, 1]) {
     const c = ctrls[ti];
     if (c && c.role === 'GK' && human[ti] && ball.owner !== c) {
@@ -266,23 +268,9 @@ function step(dt) {
     p.pos.x = clamp(p.pos.x, -FL - 3, FL + 3);
     p.pos.z = clamp(p.pos.z, -FW - 2.5, FW + 2.5);
     const s = Math.hypot(p.vel.x, p.vel.z);
-    if (s > 0.6) p.facing = lerpAngle(p.facing, Math.atan2(p.vel.z, p.vel.x), 1 - Math.exp(-(isCtrl(p) ? 14 : 9) * dt));
+    if (s > 0.6 && !p.square) p.facing = lerpAngle(p.facing, Math.atan2(p.vel.z, p.vel.x), 1 - Math.exp(-(isCtrl(p) ? 14 : 9) * dt));
   }
-  for (let i = 0; i < all.length; i++)
-    for (let j = i + 1; j < all.length; j++) {
-      const a = all[i],
-        b = all[j],
-        dx = b.pos.x - a.pos.x,
-        dz = b.pos.z - a.pos.z,
-        d = Math.hypot(dx, dz);
-      if (d < 0.85 && d > 0 && !a.off && !b.off) {
-        const k = (0.85 - d) / 2 / d;
-        a.pos.x -= dx * k;
-        a.pos.z -= dz * k;
-        b.pos.x += dx * k;
-        b.pos.z += dz * k;
-      }
-    }
+  separate();
 
   // kick-off: the other team stays 10 yards back until the ball is played
   if (state.koLock) {
@@ -304,6 +292,24 @@ function step(dt) {
   stepBall(dt);
   if (net.on) netSend(false);
 }
+// players can't stand inside each other
+function separate() {
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i],
+        b = all[j],
+        dx = b.pos.x - a.pos.x,
+        dz = b.pos.z - a.pos.z,
+        d = Math.hypot(dx, dz);
+      if (d < 0.85 && d > 0 && !a.off && !b.off) {
+        const k = (0.85 - d) / 2 / d;
+        a.pos.x -= dx * k;
+        a.pos.z -= dz * k;
+        b.pos.x += dx * k;
+        b.pos.z += dz * k;
+      }
+    }
+}
 // a ball nobody will fetch (after a goal or a missed penalty) stops at the boards instead of rolling away for ever
 function ballBarrier() {
   const X = FL + 8,
@@ -321,8 +327,7 @@ function stepBall(dt) {
   const prev = ball.pos.clone();
   if (ball.scripted) return;
   if (inHands(ball.owner)) {
-    const g = ball.owner;
-    ball.pos.set(g.pos.x + Math.cos(g.facing) * 0.32, 1.12, g.pos.z + Math.sin(g.facing) * 0.32);
+    gkHoldBall(ball.owner);
     ball.vel.set(0, 0, 0);
     return;
   }
@@ -516,10 +521,12 @@ function pickup() {
     bd = 1e9;
   for (const p of all) {
     if (p.kickCD > 0 || p.stun > 0 || p.slide > 0 || p.off) continue;
-    const box = p.role === 'GK' && Math.abs(p.pos.z) < 16 && Math.abs(p.pos.x + p.T.dir * FL) < 15;
-    const tk = box ? trK(p) : 0,
-      reach = box ? 1.7 + 0.6 * tk : 1.05,
-      hmax = box ? GH + 0.3 + 0.45 * tk : 1.15,
+    if (p.save) continue; // his hands decide (match/keeper.js)
+    // a keeper walks onto slow balls; quick ones have to be saved
+    const box = p.role === 'GK' && gkInBox(p);
+    if (box && bs > 11) continue;
+    const reach = box ? 0.95 : 1.05,
+      hmax = box ? 1.9 : 1.15,
       d = dxz(p.pos, ball.pos);
     if (d < reach && ball.pos.y < hmax && d < bd) {
       bd = d;
@@ -527,37 +534,8 @@ function pickup() {
     }
   }
   if (!best) return;
-  if (best.role === 'GK' && bs > 15 && !ball.gkTried) {
-    ball.gkTried = true;
-    const save = clamp(
-      0.82 -
-        (bs - 15) * 0.028 +
-        (best.team === 1 ? D.save : 0) +
-        (ovrQ(best) - 0.5) * 0.2 +
-        0.14 * trK(best) +
-        (styOf(best).save || 0),
-      0.2,
-      0.96,
-    );
-    if (Math.random() > save) {
-      if (Math.random() < 0.55) {
-        ball.vel.x *= -0.35;
-        ball.vel.z = rand(-12, 12);
-        ball.vel.y = 3.5;
-        best.kickCD = 0.6;
-        state.lastTouch = best.team;
-        sfx.kick(0.5);
-        sfx.ooh();
-        svInc(all.indexOf(best));
-        commEv('save', { p: all.indexOf(best), t: best.team });
-      } else best.kickCD = 0.5;
-      return;
-    }
-    sfx.ooh();
-    svInc(all.indexOf(best));
-    commEv('save', { p: all.indexOf(best), t: best.team, hold: 1 });
-  }
   take(best);
+  if (inHands(best) && ball.owner === best) gkScoop(best);
 }
 
-export { ballBarrier, step };
+export { ballBarrier, separate, step };

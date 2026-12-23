@@ -1,4 +1,6 @@
 import {
+  bdoOf,
+  starOf,
   BR,
   FORMATIONS,
   MOVE_LIST,
@@ -109,6 +111,8 @@ function roleOfNum(abbr, num) {
     const c = cardOf(num);
     if (c) return c.pos === 'GK' ? 'GK' : roleOfNum(c.a, c.n);
   }
+  const b = bdoOf(abbr, num);
+  if (b) return ['ST', 'LW', 'RW'].includes(b.pos) ? 'FWD' : b.pos === 'GK' ? 'GK' : b.pos === 'CB' ? 'DEF' : 'MID';
   if (num === 1) return 'GK';
   if (num >= 12) return ['DEF', 'DEF', 'MID', 'MID', 'FWD'][num - 12] || 'MID';
   try {
@@ -121,8 +125,7 @@ function roleOfNum(abbr, num) {
 }
 function sigMove(p) {
   if (!p || !p.T) return 'stepover';
-  const a = idA(p),
-    n = idN(p),
+  const [a, n] = starOf(idA(p), idN(p)),
     m = pskills[a];
   const k = m && m[n];
   return SK[k] ? k : autoSkill(a, n, p.role);
@@ -284,6 +287,11 @@ function doStepover(ti = net.me) {
 const TRICKERS = { MUN: 7, RMA: 7, NAS: 7, JUV: 7, POR: 7, SWE: 10 };
 const HANDERS = { BAR: 10, MIA: 10 };
 const TEC_TRICK = { 7: 'bike', 9: 'bike', 8: 'bike', 10: 'hand' };
+// is he the player with the number this list gives for his team?
+const isStar = (p, L) => {
+  const [a, n] = starOf(idA(p), idN(p));
+  return L[a] === n;
+};
 const trickKind = (p) =>
   !p || !p.T
     ? null
@@ -293,9 +301,9 @@ const trickKind = (p) =>
         : 'volley'
       : idA(p) === 'TEC'
         ? TEC_TRICK[idN(p)] || 'volley'
-        : TRICKERS[idA(p)] === idN(p)
+        : isStar(p, TRICKERS)
           ? 'bike'
-          : HANDERS[idA(p)] === idN(p) || idA(p) === 'ARG'
+          : isStar(p, HANDERS) || idA(p) === 'ARG'
             ? 'hand'
             : null;
 // chance the finish goes in: Tecklyz 7 80%, 9 10%, 8 5%, 10 (hand) 5%, everyone else's volley 80%; elsewhere bicycle 80%, hand 50%
@@ -310,6 +318,7 @@ export function setPskills(v) {
 }
 
 export {
+  isStar,
   SK,
   SK_KEYS,
   PLAY,
