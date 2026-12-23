@@ -80,10 +80,8 @@ Progress is saved in the browser. Players who log in also get it saved online wi
 stay on the device. The Firebase project needs:
 
 1. **Authentication**: Email/Password turned on, and the site's address in the authorized domains
-2. **Firestore Database**: created, with the rules in `firestore.rules`: players read and write only their own save,
-   everyone reads the shared player names, and only the admin account changes them
-
-After changing the rules, publish them with `npx firebase-tools deploy --only firestore:rules`.
+2. **Firestore Database**: created, with rules that let players read and write only their own save, let everyone read
+   the shared player names, and let only the admin account change them
 
 Online matches connect the two players directly through PeerJS. One player's browser runs the match and the other follows it.
 
